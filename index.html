@@ -21,10 +21,10 @@
           },
           colors: {
             brand: {
-              navy: '#0F172A',
-              blue: '#1E3A8A',
-              orange: '#F97316',
-              orangeHover: '#EA580C',
+              navy: '#4C1D95',
+              blue: '#7414B5',
+              orange: '#7414B5',
+              orangeHover: '#581C87',
               light: '#F8FAFC'
             }
           }
@@ -36,15 +36,15 @@
     body {
       font-family: 'Prompt', sans-serif;
       background-color: #F8FAFC;
-      color: #0F172A;
+      color: #4C1D95;
     }
     .tab-active {
-      background-color: #F97316;
+      background-color: #7414B5;
       color: #FFFFFF;
-      box-shadow: 0 4px 12px rgba(249, 115, 22, 0.25);
+      box-shadow: 0 4px 12px rgba(116, 20, 181, 0.25);
     }
     .loader-spin {
-      border-top-color: #F97316;
+      border-top-color: #7414B5;
       animation: spinner 0.8s linear infinite;
     }
     @keyframes spinner {
@@ -87,6 +87,7 @@
         </button>
       </div>
 
+      <div class="flex gap-2"><button onclick="openAdmin()" class="px-3 py-2 rounded-lg bg-yellow-300 text-purple-950 text-xs font-bold">Admin</button><button onclick="togglePresentation()" class="px-3 py-2 rounded-lg bg-white/15 text-xs">เต็มจอ</button></div>
       <!-- Navigation Tabs -->
       <nav class="flex items-center gap-1.5 bg-slate-800/80 p-1 rounded-xl overflow-x-auto">
         <button onclick="switchTab('gallery')" id="nav-gallery" class="nav-btn tab-active flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs md:text-sm font-medium transition whitespace-nowrap">
@@ -115,6 +116,7 @@
     <!-- TAB 1: LIVE GALLERY                                                   -->
     <!-- ===================================================================== -->
     <section id="tab-gallery" class="tab-content space-y-6">
+      <div id="phaseBanner" class="bg-yellow-100 text-purple-950 rounded-xl p-3 text-center font-semibold"></div>
       <!-- Summary Stats Bar -->
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
         <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3.5">
@@ -206,6 +208,7 @@
             </div>
           </div>
 
+          <button type="button" id="loadEntryBtn" onclick="loadEntry()" class="hidden w-full p-2 bg-purple-100 rounded-xl text-purple-900">โหลดข้อมูลผลงานเดิม</button>
           <!-- Participant Info -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -512,6 +515,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <div id="adminModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 p-4"><div class="bg-white rounded-2xl p-5 w-full max-w-md space-y-3"><h2 class="font-bold text-xl">Competition Control Center</h2><input id="adminKey" type="password" placeholder="Admin key" class="border rounded-lg p-2 w-full"><button onclick="adminRequest(false)" class="bg-purple-100 p-2 rounded-lg w-full">ตรวจสอบสิทธิ์ / โหลดสถานะ</button><select id="adminPhase" class="border p-2 rounded-lg w-full"><option value="submission">เปิดรับผลงาน</option><option value="closed">ปิดรับผลงาน</option><option value="judging">เปิดให้คะแนน</option><option value="published">ประกาศผล</option></select><label class="block text-sm">เวลาปิดรับผลงาน (เวลาท้องถิ่น)</label><input id="adminDeadline" type="datetime-local" class="border rounded-lg p-2 w-full"><button onclick="adminRequest(true)" class="bg-purple-800 text-white p-3 rounded-lg w-full">บันทึกสถานะ</button><button onclick="closeModal('adminModal')" class="w-full p-2">ปิด</button></div></div><script src="app.js"></script>
 </body>
 </html>
