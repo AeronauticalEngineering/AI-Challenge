@@ -95,7 +95,7 @@ function showToast(message, type = 'success') {
   const toast = document.createElement('div');
   const bgClass = type === 'error' ? 'bg-red-600' : (type === 'info' ? 'bg-brand-navy' : 'bg-emerald-600');
   toast.className = `${bgClass} text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 transition-all duration-300 transform translate-y-2 opacity-0`;
-  toast.innerHTML = `<span>${message}</span>`;
+  toast.textContent = message;
   container.appendChild(toast);
 
   requestAnimationFrame(() => {
@@ -134,7 +134,8 @@ async function fetchAllData(showSpinner = false) {
     if (json.status === 'success') {
       state.submissions = json.submissions || [];
       state.leaderboard = json.leaderboard || [];
-      state.scores = json.scores || [];
+      state.settings = json.settings || {}; state.scoredCount=json.scoredCount||0; state.scores=[];
+      if(state.currentJudge){const r=await postV2({action:'judgeScores',token:state.currentJudge.token});if(r.status==='success')state.scores=r.scores;else logoutJudge();} updatePhase();
 
       updateStats();
       buildTopicPills();
@@ -166,7 +167,7 @@ function updateStats() {
   document.getElementById('statTotalTopics').textContent = uniqueTopics.size;
 
   const scoredSubmissions = new Set(state.scores.map(sc => sc.submission_id).filter(Boolean));
-  document.getElementById('statScoredCount').textContent = scoredSubmissions.size;
+  document.getElementById('statScoredCount').textContent = state.scoredCount || 0;
 }
 
 function buildTopicPills() {
@@ -221,7 +222,7 @@ function renderGallery() {
   grid.innerHTML = reversed.map(item => `
     <div onclick="openDetailModal('${escapeHtml(item.submission_id)}')" class="group bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition overflow-hidden cursor-pointer flex flex-col">
       <div class="relative aspect-square bg-slate-900 overflow-hidden">
-        <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.caption)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" onerror="this.src='https://placehold.co/600x600/0f172a/ffffff?text=No+Image'">
+        <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.caption)}" loading="lazy" class="w-full h-full object-contain group-hover:scale-105 transition duration-300" onerror="this.src='https://placehold.co/600x600/0f172a/ffffff?text=No+Image'">
         <span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-brand-navy/85 backdrop-blur-xs text-white text-xs font-bold shadow">
           ${escapeHtml(item.submission_id)}
         </span>
@@ -270,7 +271,7 @@ function copyModalPrompt() {
 // TAB 2: SUBMISSION & IMAGE COMPRESSION
 // ============================================================================
 function setSubmitMode(mode) {
-  state.submitMode = mode;
+  state.submitMode = mode; document.getElementById('loadEntryBtn').classList.toggle('hidden',mode!=='edit'); state.compressedImageBase64=null; document.getElementById('inputImageFile').value=''; document.getElementById('imagePreviewWrapper').classList.add('hidden'); document.getElementById('uploadPlaceholder').classList.remove('hidden');
   const newBtn = document.getElementById('modeNewBtn');
   const editBtn = document.getElementById('modeEditBtn');
   const editBox = document.getElementById('editFieldsBox');
@@ -343,6 +344,7 @@ function handleImagePreview(event) {
 
 async function handleSubmission(event) {
   event.preventDefault();
+  if(state.sending)return;
 
   if (state.submitMode === 'new' && !state.compressedImageBase64) {
     showToast('กรุณาเลือกรูปภาพผลงานก่อนกดส่ง', 'error');
@@ -371,7 +373,7 @@ async function handleSubmission(event) {
     }
   }
 
-  showLoader(true, 'กำลังอัปโหลดรูปภาพและบันทึกข้อมูล...');
+  state.sending=true; showLoader(true, 'กำลังอัปโหลดรูปภาพและบันทึกข้อมูล...');
 
   try {
     const res = await fetch(API_URL, {
@@ -399,6 +401,7 @@ async function handleSubmission(event) {
     console.error(err);
     showToast('เกิดข้อผิดพลาดในการส่งข้อมูล', 'error');
   } finally {
+    state.sending=false;
     showLoader(false);
   }
 }
@@ -424,7 +427,7 @@ async function handleJudgeLogin(event) {
       state.currentJudge = json.judge;
       sessionStorage.setItem('ai_challenge_judge', JSON.stringify(json.judge));
       document.getElementById('judgePinInput').value = '';
-      showJudgeWorkspace();
+      showJudgeWorkspace(); await fetchAllData(false);
       showToast(`ยินดีต้อนรับ ${json.judge.judge_name}`);
     } else {
       showToast(json.message || 'รหัส PIN ไม่ถูกต้อง', 'error');
@@ -508,10 +511,10 @@ function openScoreModal(subId) {
 
   // Load existing score if judge already evaluated this submission
   const existing = state.scores.find(s => s.judge_id === state.currentJudge.judge_id && s.submission_id === subId);
-  document.getElementById('rangeC1').value = existing ? existing.score_creativity : 25;
-  document.getElementById('rangeC2').value = existing ? existing.score_relevance : 25;
-  document.getElementById('rangeC3').value = existing ? existing.score_visual : 16;
-  document.getElementById('rangeC4').value = existing ? existing.score_prompt : 16;
+  document.getElementById('rangeC1').value = existing ? existing.score_creativity : 0;
+  document.getElementById('rangeC2').value = existing ? existing.score_relevance : 0;
+  document.getElementById('rangeC3').value = existing ? existing.score_visual : 0;
+  document.getElementById('rangeC4').value = existing ? existing.score_prompt : 0;
   document.getElementById('scoreComment').value = existing ? (existing.comment || '') : '';
 
   updateScoreSum();
@@ -540,7 +543,7 @@ async function handleScoreSubmit(event) {
 
   const payload = {
     action: 'submitScore',
-    judge_id: state.currentJudge.judge_id,
+    token: state.currentJudge.token,
     submission_id: document.getElementById('scoreTargetSubId').value,
     score_creativity: Number(document.getElementById('rangeC1').value),
     score_relevance: Number(document.getElementById('rangeC2').value),
@@ -591,7 +594,7 @@ function renderLeaderboard() {
 
   if (list.length === 0) {
     podiumEl.innerHTML = '';
-    tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400">ยังไม่มีข้อมูลคะแนนในระบบ</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400">ยังไม่ประกาศผลการแข่งขัน หรือยังไม่มีคะแนน</td></tr>`;
     return;
   }
 
@@ -654,3 +657,10 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
 }
+async function postV2(payload){const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});return r.json();}
+function openAdmin(){const m=document.getElementById('adminModal');m.classList.remove('hidden');m.classList.add('flex');}
+async function adminRequest(save){try{const d=document.getElementById('adminDeadline').value;const r=await postV2({action:save?'adminSet':'adminGet',key:document.getElementById('adminKey').value,phase:document.getElementById('adminPhase').value,deadline:d?new Date(d).toISOString():''});if(r.status!=='success')throw Error(r.message);document.getElementById('adminPhase').value=r.settings.phase;document.getElementById('adminDeadline').value=r.settings.deadline?new Date(Date.parse(r.settings.deadline)-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16):'';showToast('สำเร็จ');await fetchAllData(false);}catch(e){showToast(e.message,'error');}}
+async function loadEntry(){showLoader(true);try{const r=await postV2({action:'loadEntry',submission_id:document.getElementById('editSubId').value.trim().toUpperCase(),pin:document.getElementById('editPin').value});if(r.status!=='success')throw Error(r.message);for(const [id,k] of Object.entries({inputFullName:'full_name',inputContact:'contact_info',inputTopic:'topic',inputCaption:'caption',inputPrompt:'prompt'}))document.getElementById(id).value=r.entry[k]||'';document.getElementById('imagePreview').src=r.entry.image_url;document.getElementById('imagePreviewWrapper').classList.remove('hidden');document.getElementById('uploadPlaceholder').classList.add('hidden');}catch(e){showToast(e.message,'error');}finally{showLoader(false);}}
+function updatePhase(){const s=state.settings||{};const left=s.deadline?Math.max(0,Math.ceil((Date.parse(s.deadline)-Date.now())/1000)):null;const open=s.phase==='submission'&&(left===null||left>0);document.getElementById('phaseBanner').textContent=open?'เปิดรับผลงาน'+(left===null?'':' • เหลือ '+Math.floor(left/60)+' นาที '+left%60+' วินาที'):({judging:'กรรมการกำลังให้คะแนน',published:'ประกาศผลแล้ว'}[s.phase]||'ปิดรับผลงาน');document.getElementById('submitBtn').disabled=!open;}
+setInterval(()=>{if(state.settings)updatePhase();},1000);
+async function togglePresentation(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch(e){showToast('อุปกรณ์นี้ไม่รองรับเต็มจอ','info');}}
