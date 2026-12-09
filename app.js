@@ -1,0 +1,656 @@
+/**
+ * ============================================================================
+ * AI Road Safety Challenge - Frontend Logic (app.js)
+ * เชื่อมต่อกับ Google Apps Script Web App API
+ * ============================================================================
+ */
+
+const API_URL = 'https://script.google.com/macros/s/AKfycbxe9MHSy19EcPkebMu2MjDYZSHDC6yyb4Ce6fZ3jYfwLRkisyuPWBBaxwY81tjCsnhl/exec';
+
+// Global State
+let state = {
+  submissions: [],
+  leaderboard: [],
+  scores: [],
+  selectedTopic: 'ALL',
+  submitMode: 'new', // 'new' | 'edit'
+  compressedImageBase64: null,
+  compressedMimeType: 'image/jpeg',
+  currentJudge: null, // { judge_id, judge_name, weight }
+  hideScores: false,
+  refreshTimer: null
+};
+
+// ============================================================================
+// INITIALIZATION
+// ============================================================================
+document.addEventListener('DOMContentLoaded', () => {
+  lucide.createIcons();
+
+  // Restore Judge Session if exists
+  const savedJudge = sessionStorage.getItem('ai_challenge_judge');
+  if (savedJudge) {
+    try {
+      state.currentJudge = JSON.parse(savedJudge);
+      showJudgeWorkspace();
+    } catch (e) {
+      sessionStorage.removeItem('ai_challenge_judge');
+    }
+  }
+
+  // Initial Data Fetch
+  fetchAllData(true);
+
+  // Setup Auto-Refresh (every 15 seconds when Gallery or Leaderboard is active)
+  state.refreshTimer = setInterval(() => {
+    const autoToggle = document.getElementById('autoRefreshToggle');
+    const activeTab = document.querySelector('.tab-content:not(.hidden)')?.id;
+    if (autoToggle && autoToggle.checked && (activeTab === 'tab-gallery' || activeTab === 'tab-leaderboard')) {
+      fetchAllData(false);
+    }
+  }, 15000);
+});
+
+// ============================================================================
+// NAVIGATION & UI HELPERS
+// ============================================================================
+function switchTab(tabName) {
+  // Update nav buttons
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.classList.remove('tab-active');
+    btn.classList.add('text-slate-300');
+  });
+  const activeBtn = document.getElementById(`nav-${tabName}`);
+  if (activeBtn) {
+    activeBtn.classList.add('tab-active');
+    activeBtn.classList.remove('text-slate-300');
+  }
+
+  // Show target section
+  document.querySelectorAll('.tab-content').forEach(sec => sec.classList.add('hidden'));
+  const targetSec = document.getElementById(`tab-${tabName}`);
+  if (targetSec) targetSec.classList.remove('hidden');
+
+  // Re-render relevant view
+  if (tabName === 'gallery') renderGallery();
+  if (tabName === 'judging' && state.currentJudge) renderJudgingGrid();
+  if (tabName === 'leaderboard') renderLeaderboard();
+}
+
+function showLoader(show, text = 'กำลังประมวลผล...') {
+  const overlay = document.getElementById('loadingOverlay');
+  const label = document.getElementById('loadingText');
+  if (label) label.textContent = text;
+  if (show) {
+    overlay.classList.remove('hidden');
+    overlay.classList.add('flex');
+  } else {
+    overlay.classList.add('hidden');
+    overlay.classList.remove('flex');
+  }
+}
+
+function showToast(message, type = 'success') {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  const bgClass = type === 'error' ? 'bg-red-600' : (type === 'info' ? 'bg-brand-navy' : 'bg-emerald-600');
+  toast.className = `${bgClass} text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 transition-all duration-300 transform translate-y-2 opacity-0`;
+  toast.innerHTML = `<span>${message}</span>`;
+  container.appendChild(toast);
+
+  requestAnimationFrame(() => {
+    toast.classList.remove('translate-y-2', 'opacity-0');
+  });
+
+  setTimeout(() => {
+    toast.classList.add('opacity-0', 'translate-y-2');
+    setTimeout(() => toast.remove(), 300);
+  }, 3500);
+}
+
+function closeModal(modalId) {
+  const el = document.getElementById(modalId);
+  if (el) {
+    el.classList.add('hidden');
+    el.classList.remove('flex');
+  }
+}
+
+function closeModalOnBackdrop(event, modalId) {
+  if (event.target.id === modalId) {
+    closeModal(modalId);
+  }
+}
+
+// ============================================================================
+// DATA FETCHING (GET)
+// ============================================================================
+async function fetchAllData(showSpinner = false) {
+  if (showSpinner) showLoader(true, 'กำลังโหลดข้อมูลล่าสุด...');
+  try {
+    const res = await fetch(`${API_URL}?action=getAllData&_t=${Date.now()}`);
+    const json = await res.json();
+
+    if (json.status === 'success') {
+      state.submissions = json.submissions || [];
+      state.leaderboard = json.leaderboard || [];
+      state.scores = json.scores || [];
+
+      updateStats();
+      buildTopicPills();
+      renderGallery();
+      renderLeaderboard();
+      if (state.currentJudge) renderJudgingGrid();
+
+      const nowStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const lastUpEl = document.getElementById('lastUpdatedText');
+      if (lastUpEl) lastUpEl.textContent = `อัปเดตเมื่อ ${nowStr}`;
+    } else {
+      if (showSpinner) showToast(json.message || 'ไม่สามารถดึงข้อมูลได้', 'error');
+    }
+  } catch (err) {
+    console.error('Fetch error:', err);
+    if (showSpinner) showToast('เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์', 'error');
+  } finally {
+    if (showSpinner) showLoader(false);
+  }
+}
+
+// ============================================================================
+// TAB 1: LIVE GALLERY LOGIC
+// ============================================================================
+function updateStats() {
+  document.getElementById('statTotalSubmissions').textContent = state.submissions.length;
+
+  const uniqueTopics = new Set(state.submissions.map(s => s.topic).filter(Boolean));
+  document.getElementById('statTotalTopics').textContent = uniqueTopics.size;
+
+  const scoredSubmissions = new Set(state.scores.map(sc => sc.submission_id).filter(Boolean));
+  document.getElementById('statScoredCount').textContent = scoredSubmissions.size;
+}
+
+function buildTopicPills() {
+  const container = document.getElementById('topicFilterContainer');
+  if (!container) return;
+
+  const topics = ['ALL', ...new Set(state.submissions.map(s => s.topic).filter(Boolean))];
+  container.innerHTML = topics.map(topic => {
+    const isActive = state.selectedTopic === topic;
+    const label = topic === 'ALL' ? 'ทั้งหมด' : topic;
+    const cls = isActive
+      ? 'bg-brand-navy text-white'
+      : 'bg-slate-100 text-slate-600 hover:bg-slate-200';
+    return `<button onclick="setTopicFilter('${escapeHtml(topic)}')" class="${cls} px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition">${escapeHtml(label)}</button>`;
+  }).join('');
+}
+
+function setTopicFilter(topic) {
+  state.selectedTopic = topic;
+  buildTopicPills();
+  renderGallery();
+}
+
+function renderGallery() {
+  const grid = document.getElementById('galleryGrid');
+  if (!grid) return;
+
+  const query = (document.getElementById('gallerySearch')?.value || '').trim().toLowerCase();
+
+  const filtered = state.submissions.filter(item => {
+    const matchTopic = state.selectedTopic === 'ALL' || item.topic === state.selectedTopic;
+    const matchQuery = !query ||
+      String(item.submission_id).toLowerCase().includes(query) ||
+      String(item.full_name).toLowerCase().includes(query) ||
+      String(item.caption).toLowerCase().includes(query);
+    return matchTopic && matchQuery;
+  });
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+      <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400">
+        <i data-lucide="image-off" class="w-10 h-10 mx-auto mb-2 opacity-50"></i>
+        <p class="text-sm">ยังไม่มีผลงานในหมวดหมู่นี้</p>
+      </div>`;
+    lucide.createIcons();
+    return;
+  }
+
+  // Show newest first
+  const reversed = [...filtered].reverse();
+
+  grid.innerHTML = reversed.map(item => `
+    <div onclick="openDetailModal('${escapeHtml(item.submission_id)}')" class="group bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition overflow-hidden cursor-pointer flex flex-col">
+      <div class="relative aspect-square bg-slate-900 overflow-hidden">
+        <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.caption)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" onerror="this.src='https://placehold.co/600x600/0f172a/ffffff?text=No+Image'">
+        <span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-brand-navy/85 backdrop-blur-xs text-white text-xs font-bold shadow">
+          ${escapeHtml(item.submission_id)}
+        </span>
+        <span class="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-brand-orange/90 text-white text-[11px] font-medium shadow">
+          ${escapeHtml(item.topic || '-')}
+        </span>
+      </div>
+      <div class="p-4 flex-1 flex flex-col justify-between space-y-2">
+        <p class="text-sm font-semibold text-brand-navy line-clamp-2">"${escapeHtml(item.caption || '-')}"</p>
+        <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+          <span class="truncate font-medium text-slate-700">${escapeHtml(item.full_name || '-')}</span>
+          <span class="text-brand-orange font-medium shrink-0 ml-2">ดู Prompt →</span>
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  lucide.createIcons();
+}
+
+function openDetailModal(subId) {
+  const item = state.submissions.find(s => s.submission_id === subId);
+  if (!item) return;
+
+  document.getElementById('modalImg').src = item.image_url;
+  document.getElementById('modalSubId').textContent = item.submission_id;
+  document.getElementById('modalFullName').textContent = item.full_name;
+  document.getElementById('modalTopic').textContent = `หัวข้อ: ${item.topic}`;
+  document.getElementById('modalCaption').textContent = item.caption || '-';
+  document.getElementById('modalPrompt').textContent = item.prompt || '-';
+
+  const modal = document.getElementById('detailModal');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  lucide.createIcons();
+}
+
+function copyModalPrompt() {
+  const text = document.getElementById('modalPrompt').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    showToast('คัดลอก Prompt เรียบร้อยแล้ว');
+  });
+}
+
+// ============================================================================
+// TAB 2: SUBMISSION & IMAGE COMPRESSION
+// ============================================================================
+function setSubmitMode(mode) {
+  state.submitMode = mode;
+  const newBtn = document.getElementById('modeNewBtn');
+  const editBtn = document.getElementById('modeEditBtn');
+  const editBox = document.getElementById('editFieldsBox');
+  const newPinBox = document.getElementById('newPinContainer');
+  const newPinInput = document.getElementById('inputNewPin');
+  const imageStar = document.getElementById('imageReqStar');
+  const submitBtn = document.getElementById('submitBtn');
+
+  document.getElementById('submitSuccessCard').classList.add('hidden');
+
+  if (mode === 'new') {
+    newBtn.className = 'py-2.5 text-sm font-semibold rounded-xl bg-white text-brand-navy shadow-sm transition';
+    editBtn.className = 'py-2.5 text-sm font-medium rounded-xl text-slate-500 hover:text-slate-800 transition';
+    editBox.classList.add('hidden');
+    newPinBox.classList.remove('hidden');
+    newPinInput.required = true;
+    imageStar.classList.remove('hidden');
+    submitBtn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> ส่งผลงานเข้าประกวด';
+  } else {
+    editBtn.className = 'py-2.5 text-sm font-semibold rounded-xl bg-white text-brand-navy shadow-sm transition';
+    newBtn.className = 'py-2.5 text-sm font-medium rounded-xl text-slate-500 hover:text-slate-800 transition';
+    editBox.classList.remove('hidden');
+    newPinBox.classList.add('hidden');
+    newPinInput.required = false;
+    imageStar.classList.add('hidden');
+    submitBtn.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> บันทึกการแก้ไขผลงาน';
+  }
+  lucide.createIcons();
+}
+
+function handleImagePreview(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const img = new Image();
+    img.onload = function() {
+      // Compress and resize image (max 1280px) so Apps Script uploads fast
+      const canvas = document.createElement('canvas');
+      const MAX_SIZE = 1280;
+      let width = img.width;
+      let height = img.height;
+
+      if (width > height && width > MAX_SIZE) {
+        height *= MAX_SIZE / width;
+        width = MAX_SIZE;
+      } else if (height > MAX_SIZE) {
+        width *= MAX_SIZE / height;
+        height = MAX_SIZE;
+      }
+
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+
+      const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      state.compressedImageBase64 = compressedDataUrl;
+      state.compressedMimeType = 'image/jpeg';
+
+      document.getElementById('imagePreview').src = compressedDataUrl;
+      document.getElementById('uploadPlaceholder').classList.add('hidden');
+      document.getElementById('imagePreviewWrapper').classList.remove('hidden');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+async function handleSubmission(event) {
+  event.preventDefault();
+
+  if (state.submitMode === 'new' && !state.compressedImageBase64) {
+    showToast('กรุณาเลือกรูปภาพผลงานก่อนกดส่ง', 'error');
+    return;
+  }
+
+  const payload = {
+    action: state.submitMode === 'new' ? 'submitEntry' : 'updateEntry',
+    full_name: document.getElementById('inputFullName').value.trim(),
+    contact_info: document.getElementById('inputContact').value.trim(),
+    topic: document.getElementById('inputTopic').value,
+    caption: document.getElementById('inputCaption').value.trim(),
+    prompt: document.getElementById('inputPrompt').value.trim(),
+    imageBase64: state.compressedImageBase64,
+    mimeType: state.compressedMimeType
+  };
+
+  if (state.submitMode === 'new') {
+    payload.pin = document.getElementById('inputNewPin').value.trim();
+  } else {
+    payload.submission_id = document.getElementById('editSubId').value.trim().toUpperCase();
+    payload.pin = document.getElementById('editPin').value.trim();
+    if (!payload.submission_id || !payload.pin) {
+      showToast('กรุณากรอกรหัสผลงานและรหัส PIN เดิมให้ครบถ้วน', 'error');
+      return;
+    }
+  }
+
+  showLoader(true, 'กำลังอัปโหลดรูปภาพและบันทึกข้อมูล...');
+
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    const json = await res.json();
+
+    if (json.status === 'success') {
+      showToast(json.message);
+      document.getElementById('submissionForm').reset();
+      state.compressedImageBase64 = null;
+      document.getElementById('uploadPlaceholder').classList.remove('hidden');
+      document.getElementById('imagePreviewWrapper').classList.add('hidden');
+
+      document.getElementById('receiptSubId').textContent = json.submission_id;
+      document.getElementById('submitSuccessCard').classList.remove('hidden');
+
+      await fetchAllData(false);
+    } else {
+      showToast(json.message || 'บันทึกไม่สำเร็จ', 'error');
+    }
+  } catch (err) {
+    console.error(err);
+    showToast('เกิดข้อผิดพลาดในการส่งข้อมูล', 'error');
+  } finally {
+    showLoader(false);
+  }
+}
+
+// ============================================================================
+// TAB 3: JUDGING PORTAL
+// ============================================================================
+async function handleJudgeLogin(event) {
+  event.preventDefault();
+  const pin = document.getElementById('judgePinInput').value.trim();
+  if (!pin) return;
+
+  showLoader(true, 'กำลังตรวจสอบสิทธิ์กรรมการ...');
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'judgeLogin', pin })
+    });
+    const json = await res.json();
+
+    if (json.status === 'success') {
+      state.currentJudge = json.judge;
+      sessionStorage.setItem('ai_challenge_judge', JSON.stringify(json.judge));
+      document.getElementById('judgePinInput').value = '';
+      showJudgeWorkspace();
+      showToast(`ยินดีต้อนรับ ${json.judge.judge_name}`);
+    } else {
+      showToast(json.message || 'รหัส PIN ไม่ถูกต้อง', 'error');
+    }
+  } catch (err) {
+    showToast('เชื่อมต่อระบบล้มเหลว', 'error');
+  } finally {
+    showLoader(false);
+  }
+}
+
+function showJudgeWorkspace() {
+  if (!state.currentJudge) return;
+  document.getElementById('judgeLoginBox').classList.add('hidden');
+  document.getElementById('judgeWorkspace').classList.remove('hidden');
+  document.getElementById('judgeDisplayName').textContent = `${state.currentJudge.judge_name} (${state.currentJudge.judge_id})`;
+  renderJudgingGrid();
+}
+
+function logoutJudge() {
+  state.currentJudge = null;
+  sessionStorage.removeItem('ai_challenge_judge');
+  document.getElementById('judgeWorkspace').classList.add('hidden');
+  document.getElementById('judgeLoginBox').classList.remove('hidden');
+}
+
+function renderJudgingGrid() {
+  const grid = document.getElementById('judgingGrid');
+  if (!grid || !state.currentJudge) return;
+
+  const myScores = state.scores.filter(s => s.judge_id === state.currentJudge.judge_id);
+  const myScoreMap = {};
+  myScores.forEach(s => { myScoreMap[s.submission_id] = s; });
+
+  document.getElementById('judgeProgressText').textContent = `${myScores.length} / ${state.submissions.length} ผลงาน`;
+
+  if (state.submissions.length === 0) {
+    grid.innerHTML = `<div class="col-span-full text-center py-12 text-slate-400 bg-white rounded-2xl border border-slate-200">ยังไม่มีผลงานส่งเข้ามาให้ประเมิน</div>`;
+    return;
+  }
+
+  grid.innerHTML = state.submissions.map(item => {
+    const existing = myScoreMap[item.submission_id];
+    const isScored = !!existing;
+    return `
+      <div class="bg-white rounded-2xl border ${isScored ? 'border-emerald-300' : 'border-slate-200'} shadow-sm overflow-hidden flex flex-col">
+        <div class="relative h-52 bg-slate-900">
+          <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.submission_id)}" class="w-full h-full object-contain">
+          <span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-brand-navy/90 text-white text-xs font-bold">${escapeHtml(item.submission_id)}</span>
+          ${isScored
+            ? `<span class="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold shadow">✓ ให้คะแนนแล้ว (${existing.total_score})</span>`
+            : `<span class="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-amber-500 text-white text-xs font-medium shadow">รอให้คะแนน</span>`
+          }
+        </div>
+        <div class="p-4 flex-1 flex flex-col justify-between space-y-3">
+          <div>
+            <p class="text-xs text-brand-blue font-semibold">${escapeHtml(item.topic)}</p>
+            <h4 class="text-sm font-bold text-brand-navy mt-0.5">${escapeHtml(item.full_name)}</h4>
+            <p class="text-xs text-slate-600 mt-1 line-clamp-2">"${escapeHtml(item.caption)}"</p>
+          </div>
+          <button onclick="openScoreModal('${escapeHtml(item.submission_id)}')" class="w-full py-2.5 rounded-xl text-xs font-semibold transition ${isScored ? 'bg-slate-100 hover:bg-slate-200 text-brand-navy' : 'bg-brand-orange hover:bg-brand-orangeHover text-white shadow-xs'}">
+            ${isScored ? '✏️ แก้ไขคะแนน' : '⭐ ให้คะแนนผลงานนี้'}
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function openScoreModal(subId) {
+  const item = state.submissions.find(s => s.submission_id === subId);
+  if (!item || !state.currentJudge) return;
+
+  document.getElementById('scoreTargetSubId').value = subId;
+  document.getElementById('scoreModalSubId').textContent = subId;
+  document.getElementById('scoreModalTitle').textContent = `ให้คะแนน: ${item.full_name}`;
+  document.getElementById('scoreModalImg').src = item.image_url;
+  document.getElementById('scoreModalTopic').textContent = item.topic;
+  document.getElementById('scoreModalCaption').textContent = item.caption;
+  document.getElementById('scoreModalPrompt').textContent = item.prompt;
+
+  // Load existing score if judge already evaluated this submission
+  const existing = state.scores.find(s => s.judge_id === state.currentJudge.judge_id && s.submission_id === subId);
+  document.getElementById('rangeC1').value = existing ? existing.score_creativity : 25;
+  document.getElementById('rangeC2').value = existing ? existing.score_relevance : 25;
+  document.getElementById('rangeC3').value = existing ? existing.score_visual : 16;
+  document.getElementById('rangeC4').value = existing ? existing.score_prompt : 16;
+  document.getElementById('scoreComment').value = existing ? (existing.comment || '') : '';
+
+  updateScoreSum();
+
+  const modal = document.getElementById('scoreModal');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function updateScoreSum() {
+  const c1 = Number(document.getElementById('rangeC1').value);
+  const c2 = Number(document.getElementById('rangeC2').value);
+  const c3 = Number(document.getElementById('rangeC3').value);
+  const c4 = Number(document.getElementById('rangeC4').value);
+
+  document.getElementById('valC1').textContent = c1;
+  document.getElementById('valC2').textContent = c2;
+  document.getElementById('valC3').textContent = c3;
+  document.getElementById('valC4').textContent = c4;
+  document.getElementById('scoreTotalDisplay').textContent = c1 + c2 + c3 + c4;
+}
+
+async function handleScoreSubmit(event) {
+  event.preventDefault();
+  if (!state.currentJudge) return;
+
+  const payload = {
+    action: 'submitScore',
+    judge_id: state.currentJudge.judge_id,
+    submission_id: document.getElementById('scoreTargetSubId').value,
+    score_creativity: Number(document.getElementById('rangeC1').value),
+    score_relevance: Number(document.getElementById('rangeC2').value),
+    score_visual: Number(document.getElementById('rangeC3').value),
+    score_prompt: Number(document.getElementById('rangeC4').value),
+    comment: document.getElementById('scoreComment').value.trim()
+  };
+
+  showLoader(true, 'กำลังบันทึกคะแนน...');
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    const json = await res.json();
+
+    if (json.status === 'success') {
+      closeModal('scoreModal');
+      showToast('บันทึกคะแนนเรียบร้อยแล้ว');
+      await fetchAllData(false);
+    } else {
+      showToast(json.message || 'บันทึกคะแนนไม่สำเร็จ', 'error');
+    }
+  } catch (err) {
+    showToast('เกิดข้อผิดพลาดในการส่งคะแนน', 'error');
+  } finally {
+    showLoader(false);
+  }
+}
+
+// ============================================================================
+// TAB 4: LEADERBOARD
+// ============================================================================
+function toggleBlindScore() {
+  state.hideScores = !state.hideScores;
+  const label = document.getElementById('blindScoreLabel');
+  label.textContent = state.hideScores ? 'แสดงตัวเลขคะแนน' : 'ซ่อนตัวเลขคะแนน (โหมดลุ้นผล)';
+  renderLeaderboard();
+}
+
+function renderLeaderboard() {
+  const podiumEl = document.getElementById('podiumContainer');
+  const tbody = document.getElementById('leaderboardTableBody');
+  if (!podiumEl || !tbody) return;
+
+  const list = [...state.leaderboard].sort((a, b) => Number(a.rank) - Number(b.rank));
+
+  if (list.length === 0) {
+    podiumEl.innerHTML = '';
+    tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400">ยังไม่มีข้อมูลคะแนนในระบบ</td></tr>`;
+    return;
+  }
+
+  // Render Top 3 Podium
+  const top3 = list.slice(0, 3);
+  const medalColors = [
+    { badge: 'bg-amber-400 text-amber-950', border: 'border-amber-300', label: '🥇 อันดับ 1' },
+    { badge: 'bg-slate-300 text-slate-900', border: 'border-slate-300', label: '🥈 อันดับ 2' },
+    { badge: 'bg-orange-300 text-orange-950', border: 'border-orange-300', label: '🥉 อันดับ 3' }
+  ];
+
+  podiumEl.innerHTML = top3.map((item, idx) => {
+    const style = medalColors[idx];
+    const scoreText = state.hideScores ? '??.??' : Number(item.average_score || 0).toFixed(2);
+    return `
+      <div class="bg-white rounded-2xl border-2 ${style.border} p-4 shadow-sm flex items-center gap-4">
+        <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.submission_id)}" class="w-20 h-20 rounded-xl object-cover bg-slate-900 shrink-0 cursor-pointer" onclick="openDetailModal('${escapeHtml(item.submission_id)}')">
+        <div class="min-w-0 flex-1">
+          <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${style.badge} mb-1">${style.label}</span>
+          <h4 class="text-sm font-bold text-brand-navy truncate">${escapeHtml(item.full_name)}</h4>
+          <p class="text-xs text-slate-500 truncate">${escapeHtml(item.submission_id)} • ${escapeHtml(item.topic)}</p>
+          <p class="text-lg font-extrabold text-brand-orange mt-1">${scoreText} <span class="text-xs font-normal text-slate-400">คะแนน</span></p>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Render Table
+  tbody.innerHTML = list.map(item => {
+    const scoreText = state.hideScores ? '••.••' : Number(item.average_score || 0).toFixed(2);
+    return `
+      <tr class="hover:bg-slate-50/80 transition">
+        <td class="py-3 px-4 text-center font-bold text-brand-navy">#${escapeHtml(item.rank)}</td>
+        <td class="py-3 px-4">
+          <div class="flex items-center gap-3">
+            <img src="${escapeHtml(item.image_url)}" alt="" class="w-11 h-11 rounded-lg object-cover bg-slate-900 cursor-pointer" onclick="openDetailModal('${escapeHtml(item.submission_id)}')">
+            <span class="font-semibold text-xs text-brand-blue">${escapeHtml(item.submission_id)}</span>
+          </div>
+        </td>
+        <td class="py-3 px-4 font-medium text-slate-800">${escapeHtml(item.full_name)}</td>
+        <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(item.topic)}</td>
+        <td class="py-3 px-4 text-center">
+          <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">${escapeHtml(item.judges_count)} ท่าน</span>
+        </td>
+        <td class="py-3 px-4 text-right font-bold text-brand-orange text-base">${scoreText}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// ============================================================================
+// UTILITY: XSS ESCAPE
+// ============================================================================
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
