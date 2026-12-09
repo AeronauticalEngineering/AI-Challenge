@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Road Safety Challenge | Live Submission & Judging</title>
+  <!-- Google Fonts: Prompt -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              navy: '#0F172A',
+              blue: '#1E3A8A',
+              orange: '#F97316',
+              orangeHover: '#EA580C',
+              light: '#F8FAFC'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Prompt', sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+    }
+    .tab-active {
+      background-color: #F97316;
+      color: #FFFFFF;
+      box-shadow: 0 4px 12px rgba(249, 115, 22, 0.25);
+    }
+    .loader-spin {
+      border-top-color: #F97316;
+      animation: spinner 0.8s linear infinite;
+    }
+    @keyframes spinner {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Global Loading Overlay -->
+  <div id="loadingOverlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex-col items-center justify-center text-white">
+    <div class="w-12 h-12 border-4 border-white/30 rounded-full loader-spin mb-3"></div>
+    <p id="loadingText" class="text-sm font-medium tracking-wide">กำลังประมวลผล...</p>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- Top Header -->
+  <header class="bg-brand-navy text-white shadow-lg sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-brand-orange flex items-center justify-center shadow-md">
+            <i data-lucide="trophy" class="w-6 h-6 text-white"></i>
+          </div>
+          <div>
+            <h1 class="text-lg md:text-xl font-bold tracking-tight leading-tight">AI Road Safety Challenge</h1>
+            <p class="text-xs text-slate-300">Walk-in Submission • Live Gallery • Judging & Leaderboard</p>
+          </div>
+        </div>
+        <button onclick="fetchAllData(true)" title="รีเฟรชข้อมูล" class="md:hidden p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center gap-1.5 bg-slate-800/80 p-1 rounded-xl overflow-x-auto">
+        <button onclick="switchTab('gallery')" id="nav-gallery" class="nav-btn tab-active flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs md:text-sm font-medium transition whitespace-nowrap">
+          <i data-lucide="layout-grid" class="w-4 h-4"></i> Live Gallery
+        </button>
+        <button onclick="switchTab('submit')" id="nav-submit" class="nav-btn text-slate-300 hover:text-white flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs md:text-sm font-medium transition whitespace-nowrap">
+          <i data-lucide="upload-cloud" class="w-4 h-4"></i> ส่งผลงาน
+        </button>
+        <button onclick="switchTab('judging')" id="nav-judging" class="nav-btn text-slate-300 hover:text-white flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs md:text-sm font-medium transition whitespace-nowrap">
+          <i data-lucide="clipboard-check" class="w-4 h-4"></i> กรรมการ
+        </button>
+        <button onclick="switchTab('leaderboard')" id="nav-leaderboard" class="nav-btn text-slate-300 hover:text-white flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs md:text-sm font-medium transition whitespace-nowrap">
+          <i data-lucide="award" class="w-4 h-4"></i> ประกาศผล
+        </button>
+        <button onclick="fetchAllData(true)" title="รีเฟรชข้อมูลทันที" class="hidden md:flex items-center justify-center p-2 ml-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: LIVE GALLERY                                                   -->
+    <!-- ===================================================================== -->
+    <section id="tab-gallery" class="tab-content space-y-6">
+      <!-- Summary Stats Bar -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3.5">
+          <div class="w-11 h-11 rounded-xl bg-orange-50 text-brand-orange flex items-center justify-center shrink-0">
+            <i data-lucide="image" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500">ผลงานส่งแล้วทั้งหมด</p>
+            <p id="statTotalSubmissions" class="text-2xl font-bold text-brand-navy">0</p>
+          </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3.5">
+          <div class="w-11 h-11 rounded-xl bg-blue-50 text-brand-blue flex items-center justify-center shrink-0">
+            <i data-lucide="layers" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500">หัวข้อที่ส่งประกวด</p>
+            <p id="statTotalTopics" class="text-2xl font-bold text-brand-navy">0</p>
+          </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3.5">
+          <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500">ตรวจให้คะแนนแล้ว</p>
+            <p id="statScoredCount" class="text-2xl font-bold text-brand-navy">0</p>
+          </div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs text-slate-500">Auto-Refresh (15 วิ)</p>
+            <p id="lastUpdatedText" class="text-xs font-medium text-slate-700 mt-1">กำลังโหลด...</p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="autoRefreshToggle" class="sr-only peer" checked>
+            <div class="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand-orange"></div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Filter & Search Bar -->
+      <div class="flex flex-col sm:flex-row gap-3 justify-between items-center bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-sm">
+        <div class="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0" id="topicFilterContainer">
+          <button onclick="setTopicFilter('ALL')" class="topic-pill active bg-brand-navy text-white px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap">ทั้งหมด</button>
+        </div>
+        <div class="relative w-full sm:w-64">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input type="text" id="gallerySearch" oninput="renderGallery()" placeholder="ค้นหารหัส หรือ ชื่อผู้ส่ง..." class="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-brand-orange">
+        </div>
+      </div>
+
+      <!-- Gallery Grid -->
+      <div id="galleryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <!-- Cards injected by JS -->
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: SUBMISSION FORM (NEW & EDIT)                                   -->
+    <!-- ===================================================================== -->
+    <section id="tab-submit" class="tab-content hidden max-w-2xl mx-auto">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <!-- Mode Switcher -->
+        <div class="grid grid-cols-2 bg-slate-100 p-1.5 border-b border-slate-200">
+          <button type="button" onclick="setSubmitMode('new')" id="modeNewBtn" class="py-2.5 text-sm font-semibold rounded-xl bg-white text-brand-navy shadow-sm transition">
+            ✨ ส่งผลงานใหม่ (Walk-in)
+          </button>
+          <button type="button" onclick="setSubmitMode('edit')" id="modeEditBtn" class="py-2.5 text-sm font-medium rounded-xl text-slate-500 hover:text-slate-800 transition">
+            ✏️ แก้ไขผลงานเดิม
+          </button>
+        </div>
+
+        <form id="submissionForm" onsubmit="handleSubmission(event)" class="p-6 space-y-5">
+          <!-- Edit Mode Verification Box -->
+          <div id="editFieldsBox" class="hidden bg-amber-50/80 border border-amber-200 rounded-xl p-4 space-y-3">
+            <p class="text-xs font-medium text-amber-800 flex items-center gap-1.5">
+              <i data-lucide="info" class="w-4 h-4"></i> กรอกรหัสผลงาน (เช่น SUB-001) และรหัส PIN 4 หลักที่ตั้งไว้ตอนส่งครั้งแรก
+            </p>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">รหัสผลงาน *</label>
+                <input type="text" id="editSubId" placeholder="SUB-001" class="w-full px-3 py-2 text-sm uppercase border border-slate-300 rounded-xl focus:outline-none focus:border-brand-orange bg-white">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">รหัส PIN เดิม (4 หลัก) *</label>
+                <input type="password" id="editPin" maxlength="4" inputmode="numeric" placeholder="••••" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-brand-orange bg-white">
+              </div>
+            </div>
+          </div>
+
+          <!-- Participant Info -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อ-นามสกุล ผู้ส่งผลงาน <span class="text-red-500">*</span></label>
+              <input type="text" id="inputFullName" required placeholder="เช่น นายธนากร ศรีสุข" class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-brand-orange">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">สังกัด / ชั้นปี / เบอร์ติดต่อ <span class="text-red-500">*</span></label>
+              <input type="text" id="inputContact" required placeholder="เช่น ปี 2 / 081-234-5678" class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-brand-orange">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">หัวข้อการประกวด <span class="text-red-500">*</span></label>
+              <select id="inputTopic" required class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-brand-orange bg-white">
+                <option value="">-- เลือกหัวข้อ --</option>
+                <option value="หมวกนิรภัย">หมวกนิรภัย (Wear a Helmet)</option>
+                <option value="เมาไม่ขับ">เมาไม่ขับ (Don't Drink & Drive)</option>
+                <option value="ลดความเร็ว">ลดความเร็ว (Speed Limit)</option>
+                <option value="ไม่ใช้มือถือขณะขับรถ">ไม่ใช้มือถือขณะขับรถ (No Phone)</option>
+                <option value="คาดเข็มขัดนิรภัย">คาดเข็มขัดนิรภัย (Buckle Up)</option>
+                <option value="ทางม้าลายปลอดภัย">ทางม้าลายปลอดภัย (Crosswalk Safety)</option>
+              </select>
+            </div>
+            <div id="newPinContainer">
+              <label class="block text-xs font-semibold text-slate-700 mb-1">ตั้งรหัส PIN 4 หลัก (ไว้แก้ไขงาน) <span class="text-red-500">*</span></label>
+              <input type="text" id="inputNewPin" maxlength="4" pattern="\d{4}" inputmode="numeric" required placeholder="ตัวเลข 4 หลัก เช่น 1234" class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-brand-orange">
+            </div>
+          </div>
+
+          <!-- Image Upload with Client-Side Compression -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">
+              อัปโหลดรูปภาพผลงาน AI <span id="imageReqStar" class="text-red-500">*</span>
+              <span class="font-normal text-slate-400">(ระบบจะย่อขนาดอัตโนมัติเพื่อความรวดเร็ว)</span>
+            </label>
+            <div onclick="document.getElementById('inputImageFile').click()" class="border-2 border-dashed border-slate-300 hover:border-brand-orange rounded-2xl p-5 text-center cursor-pointer transition bg-slate-50/50">
+              <input type="file" id="inputImageFile" accept="image/*" class="hidden" onchange="handleImagePreview(event)">
+              <div id="uploadPlaceholder" class="space-y-1.5">
+                <i data-lucide="image-plus" class="w-9 h-9 text-slate-400 mx-auto"></i>
+                <p class="text-sm font-medium text-slate-700">แตะเพื่อเลือกรูปภาพจากเครื่อง</p>
+                <p class="text-xs text-slate-400">รองรับไฟล์ JPG, PNG, WEBP</p>
+              </div>
+              <div id="imagePreviewWrapper" class="hidden">
+                <img id="imagePreview" src="" alt="Preview" class="max-h-64 mx-auto rounded-xl shadow-md object-contain">
+                <p class="text-xs text-brand-orange font-medium mt-2">แตะที่รูปเพื่อเปลี่ยนไฟล์ใหม่</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Caption & Prompt -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">คำบรรยายภาพ / สโลแกน (Caption) <span class="text-red-500">*</span></label>
+            <input type="text" id="inputCaption" required placeholder="เช่น ขับขี่ปลอดภัย สวมหมวกนิรภัยทุกครั้งที่เดินทาง" class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-brand-orange">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">คำสั่ง Prompt ที่ใช้สร้างภาพ <span class="text-red-500">*</span></label>
+            <textarea id="inputPrompt" rows="3" required placeholder="วาง Prompt ที่ใช้เจนภาพนี้..." class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-brand-orange"></textarea>
+          </div>
+
+          <button type="submit" id="submitBtn" class="w-full py-3 bg-brand-orange hover:bg-brand-orangeHover text-white font-semibold rounded-xl shadow-md transition flex items-center justify-center gap-2">
+            <i data-lucide="send" class="w-4 h-4"></i> ส่งผลงานเข้าประกวด
+          </button>
+        </form>
+
+        <!-- Receipt / Success Banner -->
+        <div id="submitSuccessCard" class="hidden p-6 bg-emerald-50 border-t border-emerald-200 text-center space-y-2">
+          <div class="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
+            <i data-lucide="check" class="w-6 h-6"></i>
+          </div>
+          <h3 class="text-lg font-bold text-emerald-900">บันทึกผลงานเรียบร้อยแล้ว!</h3>
+          <p class="text-sm text-emerald-700">รหัสผลงานของคุณคือ <span id="receiptSubId" class="font-bold text-lg bg-white px-2.5 py-0.5 rounded-lg border border-emerald-300 text-brand-navy">SUB-001</span></p>
+          <p class="text-xs text-emerald-600">กรุณาแคปหน้าจอนี้เก็บไว้ เพื่อใช้รหัสผลงานคู่กับ PIN หากต้องการแก้ไขข้อมูล</p>
+          <div class="pt-2">
+            <button onclick="switchTab('gallery')" class="px-5 py-2 bg-brand-navy text-white text-xs font-medium rounded-xl hover:bg-slate-800 transition">
+              ดูผลงานบน Live Gallery
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: JUDGING PORTAL                                                 -->
+    <!-- ===================================================================== -->
+    <section id="tab-judging" class="tab-content hidden">
+      <!-- Judge Login Screen -->
+      <div id="judgeLoginBox" class="max-w-md mx-auto bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm text-center space-y-4">
+        <div class="w-14 h-14 rounded-2xl bg-brand-navy text-brand-orange flex items-center justify-center mx-auto shadow">
+          <i data-lucide="shield-check" class="w-8 h-8"></i>
+        </div>
+        <div>
+          <h2 class="text-lg font-bold text-brand-navy">เข้าสู่ระบบสำหรับคณะกรรมการ</h2>
+          <p class="text-xs text-slate-500 mt-1">กรุณากรอกรหัส PIN 4 หลักของกรรมการเพื่อเริ่มให้คะแนน</p>
+        </div>
+        <form onsubmit="handleJudgeLogin(event)" class="space-y-3">
+          <input type="password" id="judgePinInput" maxlength="4" inputmode="numeric" required placeholder="••••" class="w-44 mx-auto block text-center text-2xl tracking-[0.5em] font-bold py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-brand-orange">
+          <button type="submit" class="w-full py-2.5 bg-brand-navy hover:bg-slate-800 text-white font-medium rounded-xl text-sm transition">
+            เข้าสู่ระบบให้คะแนน
+          </button>
+        </form>
+      </div>
+
+      <!-- Judge Workspace (Shown after login) -->
+      <div id="judgeWorkspace" class="hidden space-y-5">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-blue-50 text-brand-blue flex items-center justify-center">
+              <i data-lucide="user-check" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <p class="text-xs text-slate-500">กรรมการผู้ประเมิน</p>
+              <p id="judgeDisplayName" class="text-sm font-bold text-brand-navy">-</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-4">
+            <div class="text-right">
+              <p class="text-xs text-slate-500">ความคืบหน้าการตรวจ</p>
+              <p id="judgeProgressText" class="text-sm font-bold text-brand-orange">0 / 0 ผลงาน</p>
+            </div>
+            <button onclick="logoutJudge()" class="px-3 py-1.5 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition">
+              ออกจากระบบ
+            </button>
+          </div>
+        </div>
+
+        <!-- Judging Cards Grid -->
+        <div id="judgingGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <!-- Judging cards injected by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: LEADERBOARD                                                    -->
+    <!-- ===================================================================== -->
+    <section id="tab-leaderboard" class="tab-content hidden space-y-6">
+      <div class="bg-brand-navy text-white p-5 rounded-2xl shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-lg md:text-xl font-bold flex items-center gap-2">
+            <i data-lucide="award" class="w-6 h-6 text-brand-orange"></i> อันดับคะแนนรวม (Real-Time Leaderboard)
+          </h2>
+          <p class="text-xs text-slate-300 mt-0.5">คำนวณจากคะแนนเฉลี่ยของคณะกรรมการทั้งหมด (เต็ม 100 คะแนน)</p>
+        </div>
+        <button onclick="toggleBlindScore()" id="blindScoreBtn" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-medium flex items-center gap-2 self-start sm:self-auto transition">
+          <i data-lucide="eye-off" class="w-4 h-4 text-brand-orange"></i> <span id="blindScoreLabel">ซ่อนตัวเลขคะแนน (โหมดลุ้นผล)</span>
+        </button>
+      </div>
+
+      <!-- Top 3 Podium -->
+      <div id="podiumContainer" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Podium injected by JS -->
+      </div>
+
+      <!-- Full Ranking Table -->
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                <th class="py-3.5 px-4 text-center w-16">อันดับ</th>
+                <th class="py-3.5 px-4">ผลงาน</th>
+                <th class="py-3.5 px-4">ผู้เข้าแข่งขัน</th>
+                <th class="py-3.5 px-4">หัวข้อ</th>
+                <th class="py-3.5 px-4 text-center">กรรมการตรวจ</th>
+                <th class="py-3.5 px-4 text-right">คะแนนเฉลี่ย</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboardTableBody" class="divide-y divide-slate-100 text-sm">
+              <!-- Rows injected by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: IMAGE & PROMPT VIEWER                                          -->
+  <!-- ===================================================================== -->
+  <div id="detailModal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4" onclick="closeModalOnBackdrop(event, 'detailModal')">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl grid grid-cols-1 md:grid-cols-2">
+      <div class="bg-slate-950 flex items-center justify-center p-4">
+        <img id="modalImg" src="" alt="Artwork" class="max-h-[70vh] w-auto object-contain rounded-lg">
+      </div>
+      <div class="p-6 flex flex-col justify-between space-y-4">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span id="modalSubId" class="px-2.5 py-1 bg-orange-100 text-brand-orange text-xs font-bold rounded-lg">SUB-001</span>
+            <button onclick="closeModal('detailModal')" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <div>
+            <h3 id="modalFullName" class="text-lg font-bold text-brand-navy">-</h3>
+            <p id="modalTopic" class="text-xs font-medium text-brand-blue mt-0.5">-</p>
+          </div>
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+            <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">Caption / สโลแกน</p>
+            <p id="modalCaption" class="text-sm text-slate-800">-</p>
+          </div>
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+            <div class="flex items-center justify-between mb-1">
+              <p class="text-[11px] font-semibold text-slate-400 uppercase">AI Prompt</p>
+              <button onclick="copyModalPrompt()" class="text-xs text-brand-orange hover:underline flex items-center gap-1">
+                <i data-lucide="copy" class="w-3 h-3"></i> คัดลอก
+              </button>
+            </div>
+            <p id="modalPrompt" class="text-xs text-slate-600 leading-relaxed break-words max-h-40 overflow-y-auto">-</p>
+          </div>
+        </div>
+        <button onclick="closeModal('detailModal')" class="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-xl transition">
+          ปิดหน้าต่าง
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: JUDGE SCORING FORM                                             -->
+  <!-- ===================================================================== -->
+  <div id="scoreModal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4" onclick="closeModalOnBackdrop(event, 'scoreModal')">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-2xl">
+      <div class="p-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10">
+        <div>
+          <span id="scoreModalSubId" class="text-xs font-bold text-brand-orange">SUB-001</span>
+          <h3 id="scoreModalTitle" class="text-base font-bold text-brand-navy">ให้คะแนนผลงาน</h3>
+        </div>
+        <button onclick="closeModal('scoreModal')" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form onsubmit="handleScoreSubmit(event)" class="p-5 space-y-4">
+        <input type="hidden" id="scoreTargetSubId">
+
+        <!-- Preview Image & Prompt -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <img id="scoreModalImg" src="" alt="Submission" class="w-full h-44 object-contain bg-slate-900 rounded-lg">
+          <div class="space-y-2 text-xs">
+            <p><span class="font-semibold text-slate-700">หัวข้อ:</span> <span id="scoreModalTopic">-</span></p>
+            <p><span class="font-semibold text-slate-700">Caption:</span> <span id="scoreModalCaption">-</span></p>
+            <div>
+              <p class="font-semibold text-slate-700 mb-0.5">Prompt:</p>
+              <p id="scoreModalPrompt" class="text-slate-600 max-h-24 overflow-y-auto bg-white p-2 rounded border border-slate-200">-</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4 Scoring Criteria -->
+        <div class="space-y-3">
+          <div class="bg-white p-3 rounded-xl border border-slate-200">
+            <div class="flex justify-between text-xs font-semibold mb-1.5">
+              <span>1. ความคิดสร้างสรรค์ (Creativity)</span>
+              <span class="text-brand-orange"><span id="valC1">25</span> / 30</span>
+            </div>
+            <input type="range" id="rangeC1" min="0" max="30" value="25" oninput="updateScoreSum()" class="w-full accent-brand-orange">
+          </div>
+
+          <div class="bg-white p-3 rounded-xl border border-slate-200">
+            <div class="flex justify-between text-xs font-semibold mb-1.5">
+              <span>2. ความตรงประเด็นและสื่อความหมาย (Relevance)</span>
+              <span class="text-brand-orange"><span id="valC2">25</span> / 30</span>
+            </div>
+            <input type="range" id="rangeC2" min="0" max="30" value="25" oninput="updateScoreSum()" class="w-full accent-brand-orange">
+          </div>
+
+          <div class="bg-white p-3 rounded-xl border border-slate-200">
+            <div class="flex justify-between text-xs font-semibold mb-1.5">
+              <span>3. ความสวยงามและองค์ประกอบภาพ (Visual Quality)</span>
+              <span class="text-brand-orange"><span id="valC3">16</span> / 20</span>
+            </div>
+            <input type="range" id="rangeC3" min="0" max="20" value="16" oninput="updateScoreSum()" class="w-full accent-brand-orange">
+          </div>
+
+          <div class="bg-white p-3 rounded-xl border border-slate-200">
+            <div class="flex justify-between text-xs font-semibold mb-1.5">
+              <span>4. ความสมบูรณ์ของคำสั่ง Prompt</span>
+              <span class="text-brand-orange"><span id="valC4">16</span> / 20</span>
+            </div>
+            <input type="range" id="rangeC4" min="0" max="20" value="16" oninput="updateScoreSum()" class="w-full accent-brand-orange">
+          </div>
+        </div>
+
+        <!-- Total & Comment -->
+        <div class="flex items-center justify-between bg-brand-navy text-white px-4 py-3 rounded-xl">
+          <span class="text-sm font-medium">คะแนนรวมทั้งหมด</span>
+          <span class="text-xl font-bold text-brand-orange"><span id="scoreTotalDisplay">82</span> <span class="text-xs text-slate-300 font-normal">/ 100</span></span>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">ข้อเสนอแนะจากกรรมการ (ไม่บังคับ)</label>
+          <input type="text" id="scoreComment" placeholder="พิมพ์ความคิดเห็นเพิ่มเติม..." class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-brand-orange">
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button type="button" onclick="closeModal('scoreModal')" class="w-1/3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-xl transition">ยกเลิก</button>
+          <button type="submit" class="w-2/3 py-2.5 bg-brand-orange hover:bg-brand-orangeHover text-white text-sm font-semibold rounded-xl shadow transition">บันทึกคะแนน</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
