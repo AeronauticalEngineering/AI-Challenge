@@ -135,7 +135,7 @@ async function fetchAllData(showSpinner = false) {
       state.submissions = json.submissions || [];
       state.leaderboard = json.leaderboard || [];
       state.settings = json.settings || {}; state.scoredCount=json.scoredCount||0; state.scores=[];
-      if(state.currentJudge){const r=await postV2({action:'judgeScores',token:state.currentJudge.token});if(r.status==='success')state.scores=r.scores;else logoutJudge();} updatePhase();
+      if(state.currentJudge){const r=await postV2({action:'judgeScores',token:state.currentJudge.token});if(r.status==='success'){state.scores=r.scores;state.aiEvaluations=r.evaluations||[];}else logoutJudge();} updatePhase();
 
       updateStats();
       buildTopicPills();
@@ -358,6 +358,7 @@ async function handleSubmission(event) {
     topic: document.getElementById('inputTopic').value,
     caption: document.getElementById('inputCaption').value.trim(),
     prompt: document.getElementById('inputPrompt').value.trim(),
+    ai_tool: document.getElementById('inputAITool').value.trim(),
     imageBase64: state.compressedImageBase64,
     mimeType: state.compressedMimeType
   };
@@ -458,7 +459,7 @@ function renderJudgingGrid() {
   const grid = document.getElementById('judgingGrid');
   if (!grid || !state.currentJudge) return;
 
-  const myScores = state.scores.filter(s => s.judge_id === state.currentJudge.judge_id);
+  const myScores = state.scores.filter(s => String(s.judge_id) === String(state.currentJudge.judge_id));
   const myScoreMap = {};
   myScores.forEach(s => { myScoreMap[s.submission_id] = s; });
 
@@ -509,14 +510,13 @@ function openScoreModal(subId) {
   document.getElementById('scoreModalCaption').textContent = item.caption;
   document.getElementById('scoreModalPrompt').textContent = item.prompt;
 
-  // Load existing score if judge already evaluated this submission
-  const existing = state.scores.find(s => s.judge_id === state.currentJudge.judge_id && s.submission_id === subId);
-  document.getElementById('rangeC1').value = existing ? existing.score_creativity : 0;
-  document.getElementById('rangeC2').value = existing ? existing.score_relevance : 0;
-  document.getElementById('rangeC3').value = existing ? existing.score_visual : 0;
-  document.getElementById('rangeC4').value = existing ? existing.score_prompt : 0;
-  document.getElementById('scoreComment').value = existing ? (existing.comment || '') : '';
-
+  const existing = state.scores.find(s => String(s.judge_id) === String(state.currentJudge.judge_id) && s.submission_id === subId);
+  state.activeAI=(state.aiEvaluations||[]).find(x=>x.submission_id===subId && x.status==='success');
+  const ai=state.activeAI;
+  document.getElementById('aiSummary').textContent=ai?'AI แนะนำ '+ai.total_score+'/100 • '+ai.summary:'ยังไม่มีคะแนน AI — กรรมการประเมินเองได้';
+  document.getElementById('scoreModalPrompt').textContent=(item.prompt||'')+'\nเครื่องมือ AI: '+(item.ai_tool||'ไม่ระบุ');
+  V4_KEYS.forEach((k,i)=>{document.getElementById('rangeC'+(i+1)).value=existing?existing[k]:ai?ai[k]:0;document.getElementById('aiReason'+(i+1)).textContent=ai?'AI: '+ai[k]+' • '+ai['reason_'+k.slice(6)]:'';});
+  document.getElementById('scoreComment').value=existing?existing.comment||'':'';
   updateScoreSum();
 
   const modal = document.getElementById('scoreModal');
@@ -524,19 +524,9 @@ function openScoreModal(subId) {
   modal.classList.add('flex');
 }
 
-function updateScoreSum() {
-  const c1 = Number(document.getElementById('rangeC1').value);
-  const c2 = Number(document.getElementById('rangeC2').value);
-  const c3 = Number(document.getElementById('rangeC3').value);
-  const c4 = Number(document.getElementById('rangeC4').value);
-
-  document.getElementById('valC1').textContent = c1;
-  document.getElementById('valC2').textContent = c2;
-  document.getElementById('valC3').textContent = c3;
-  document.getElementById('valC4').textContent = c4;
-  document.getElementById('scoreTotalDisplay').textContent = c1 + c2 + c3 + c4;
-}
-
+const V4_KEYS = ['score_accuracy', 'score_communication', 'score_creativity', 'score_ai_application', 'score_visual'];
+function updateScoreSum(){let total=0;V4_KEYS.forEach((k,i)=>{const n=Number(document.getElementById('rangeC'+(i+1)).value);total+=n;document.getElementById('valC'+(i+1)).textContent=n;});document.getElementById('scoreTotalDisplay').textContent=total;}
+function useAIScore(){if(!state.activeAI)return showToast('ยังไม่มีคะแนน AI','error');V4_KEYS.forEach((k,i)=>document.getElementById('rangeC'+(i+1)).value=state.activeAI[k]);updateScoreSum();}
 async function handleScoreSubmit(event) {
   event.preventDefault();
   if (!state.currentJudge) return;
@@ -545,10 +535,8 @@ async function handleScoreSubmit(event) {
     action: 'submitScore',
     token: state.currentJudge.token,
     submission_id: document.getElementById('scoreTargetSubId').value,
-    score_creativity: Number(document.getElementById('rangeC1').value),
-    score_relevance: Number(document.getElementById('rangeC2').value),
-    score_visual: Number(document.getElementById('rangeC3').value),
-    score_prompt: Number(document.getElementById('rangeC4').value),
+    ...Object.fromEntries(V4_KEYS.map((k,i)=>[k,Number(document.getElementById('rangeC'+(i+1)).value)])),
+    version: (state.submissions.find(x=>x.submission_id===document.getElementById('scoreTargetSubId').value)||{}).version,
     comment: document.getElementById('scoreComment').value.trim()
   };
 
@@ -661,8 +649,14 @@ async function postV2(payload){const r=await fetch(API_URL,{method:'POST',header
 function openAdmin(){const m=document.getElementById('adminModal');m.classList.remove('hidden');m.classList.add('flex');}
 async function adminRequest(save){try{const d=document.getElementById('adminDeadline').value;const r=await postV2({action:save?'adminSet':'adminGet',key:document.getElementById('adminKey').value,phase:document.getElementById('adminPhase').value,deadline:d?new Date(d).toISOString():''});if(r.status!=='success')throw Error(r.message);document.getElementById('adminPhase').value=r.settings.phase;document.getElementById('adminDeadline').value=r.settings.deadline?new Date(Date.parse(r.settings.deadline)-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16):'';showToast('สำเร็จ');await fetchAllData(false);}catch(e){showToast(e.message,'error');}}
 function clearEditLookup(){state.editSelected=null;state.editPhone=null;state.editEntries=[];const box=document.getElementById('editChoices');if(box){box.replaceChildren();box.classList.add('hidden');}}
-function selectEditEntry(entry){state.editSelected=entry.submission_id;state.compressedImageBase64=null;document.getElementById('inputImageFile').value='';for(const [id,k] of Object.entries({inputFullName:'full_name',inputContact:'contact_info',inputTopic:'topic',inputCaption:'caption',inputPrompt:'prompt'}))document.getElementById(id).value=entry[k]||'';document.getElementById('imagePreview').src=entry.image_url;document.getElementById('imagePreviewWrapper').classList.remove('hidden');document.getElementById('uploadPlaceholder').classList.add('hidden');showToast('โหลดผลงานแล้ว');}
+function selectEditEntry(entry){state.editSelected=entry.submission_id;state.compressedImageBase64=null;document.getElementById('inputImageFile').value='';for(const [id,k] of Object.entries({inputFullName:'full_name',inputContact:'contact_info',inputTopic:'topic',inputCaption:'caption',inputPrompt:'prompt',inputAITool:'ai_tool'}))document.getElementById(id).value=entry[k]||'';document.getElementById('imagePreview').src=entry.image_url;document.getElementById('imagePreviewWrapper').classList.remove('hidden');document.getElementById('uploadPlaceholder').classList.add('hidden');showToast('โหลดผลงานแล้ว');}
 async function loadEntry(){const phone=document.getElementById('editPin').value.trim();clearEditLookup();if(!/^0[0-9]{9}$/.test(phone)){showToast('กรุณากรอกเบอร์โทรศัพท์ 10 หลัก','error');return;}showLoader(true);try{const r=await postV2({action:'loadEntry',pin:phone});if(r.status!=='success')throw Error(r.message);if(document.getElementById('editPin').value.trim()!==phone||state.submitMode!=='edit')return;state.editPhone=phone;state.editEntries=r.entries;if(r.entries.length===1){selectEditEntry(r.entries[0]);return;}const box=document.getElementById('editChoices');box.classList.remove('hidden');const label=document.createElement('p');label.textContent='เลือกผลงานที่ต้องการแก้ไข';box.append(label);for(const entry of r.entries){const btn=document.createElement('button');btn.type='button';btn.className='block w-full p-3 text-left rounded-xl bg-purple-100';btn.textContent=entry.topic+' — '+entry.caption;btn.onclick=()=>selectEditEntry(entry);box.append(btn);}}catch(e){showToast(e.message,'error');}finally{showLoader(false);}}
 function updatePhase(){const s=state.settings||{};const left=s.deadline?Math.max(0,Math.ceil((Date.parse(s.deadline)-Date.now())/1000)):null;const open=s.phase==='submission'&&(left===null||left>0);document.getElementById('phaseBanner').textContent=open?'เปิดรับผลงาน'+(left===null?'':' • เหลือ '+Math.floor(left/60)+' นาที '+left%60+' วินาที'):({judging:'กรรมการกำลังให้คะแนน',published:'ประกาศผลแล้ว'}[s.phase]||'ปิดรับผลงาน');document.getElementById('submitBtn').disabled=!open;}
 setInterval(()=>{if(state.settings)updatePhase();},1000);
 async function togglePresentation(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch(e){showToast('อุปกรณ์นี้ไม่รองรับเต็มจอ','info');}}
+
+let aiRunning=false,aiStop=false;
+async function aiCall(action,extra={}){const r=await postV2({action,key:document.getElementById('adminKey').value,...extra});if(r.status!=='success')throw Error(r.message);return r;}
+function renderAIStatus(r){document.getElementById('aiProgress').textContent=`ทั้งหมด ${r.total} | สำเร็จ ${r.done} | รอ ${r.pending} | ผิดพลาด ${r.failed}\nToken ที่รายงาน ${r.tokens} | กรรมการยืนยันครบ ${r.confirmed} ผลงาน`;}
+async function aiStatus(){try{renderAIStatus(await aiCall('aiStatus'));}catch(e){showToast(e.message,'error');}}
+async function aiBatch(retry){if(aiRunning)return;aiRunning=true;aiStop=false;try{const list=await aiCall('aiStatus');const ids=retry?list.failedIds:list.pendingIds;for(const id of ids){if(aiStop)break;document.getElementById('aiProgress').textContent='กำลังประเมิน '+id;const r=await aiCall('aiEvaluate',{submission_id:id,retry});renderAIStatus(r);await new Promise(r=>setTimeout(r,1200));}await aiStatus();}catch(e){showToast(e.message,'error');}finally{aiRunning=false;}}
