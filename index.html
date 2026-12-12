@@ -165,10 +165,18 @@
         </div>
         <div class="relative w-full sm:w-64">
           <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-          <input type="text" id="gallerySearch" oninput="renderGallery()" placeholder="ค้นหารหัส หรือ ชื่อผู้ส่ง..." class="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-brand-orange">
+          <input type="text" id="gallerySearch" oninput="galleryPage=0;renderGallery()" placeholder="ค้นหารหัส หรือ ชื่อผู้ส่ง..." class="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-brand-orange">
         </div>
       </div>
 
+      <div class="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center gap-3 text-sm">
+        <label>โหมด <select id="galleryMode" onchange="gallerySettingsChanged()" class="border rounded-lg p-2"><option value="all">Gallery ทั้งหมด</option><option value="auto">Auto Gallery</option><option value="spotlight">Spotlight</option></select></label>
+        <label>ต่อหน้า <select id="gallerySize" onchange="gallerySettingsChanged()" class="border rounded-lg p-2"><option>4</option><option selected>6</option><option>8</option></select></label>
+        <label>เวลา <select id="gallerySeconds" onchange="gallerySettingsChanged()" class="border rounded-lg p-2"><option value="5">5 วิ</option><option value="10">10 วิ</option><option value="15" selected>15 วิ</option><option value="20">20 วิ</option><option value="30">30 วิ</option></select></label>
+        <label class="flex items-center gap-2"><input type="checkbox" id="galleryPause"> พัก</label>
+        <button type="button" onclick="galleryMove(-1)" class="border rounded-lg px-3 py-2">ก่อนหน้า</button><button type="button" onclick="galleryMove(1)" class="border rounded-lg px-3 py-2">ถัดไป</button>
+        <span id="galleryPageInfo" class="font-bold text-purple-900 ml-auto"></span>
+      </div>
       <!-- Gallery Grid -->
       <div id="galleryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
         <!-- Cards injected by JS -->
