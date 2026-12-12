@@ -719,9 +719,22 @@ function renderAIStatus(r){
  const percent=r.total?Math.round(100*r.done/r.total):0;
  set('aiPercent',percent+'%');document.getElementById('aiBar').style.width=percent+'%';
  set('aiTokens',Number(r.tokens||0).toLocaleString());set('aiConfirmed',r.confirmed);
- set('aiProgress',`ประเมินสำเร็จ ${r.done}/${r.total} ผลงาน`);
+ set('aiProgress',`ประเมินแล้วหรือรักษาคะแนนกรรมการ ${r.done}/${r.total} ผลงาน`);
 }
 async function aiStatus(){try{renderAIStatus(await aiCall('aiStatus'));}catch(e){showToast(e.message,'error');}}
-async function aiBatch(retry,force=false){if(aiRunning)return;aiRunning=true;aiStop=false;setAIBusy(true);try{const list=await aiCall('aiStatus');const ids=force?list.recheckIds:retry?list.failedIds:list.pendingIds;for(const id of ids){if(aiStop)break;document.getElementById('aiProgress').textContent='กำลังประเมิน '+id;const r=await aiCall('aiEvaluate',{submission_id:id,retry,force});renderAIStatus(r);await new Promise(r=>setTimeout(r,1200));}await aiStatus();}catch(e){showToast(e.message,'error');}finally{aiRunning=false;setAIBusy(false);}}
-
-function setAIBusy(b){document.getElementById("aiStartBtn").disabled=b;document.getElementById("aiForceBtn").disabled=b;document.getElementById("aiRetryBtn").disabled=b;document.getElementById("aiPauseBtn").disabled=!b;}
+async function aiBatch(){
+ if(aiRunning)return;
+ const force=document.getElementById('aiForceAll').checked;
+ if(force&&!confirm('ประเมินใหม่ทุกผลงานที่ยังไม่มีคะแนนกรรมการ? จะใช้ Token เพิ่มขึ้น'))return;
+ aiRunning=true;aiStop=false;setAIBusy(true);let errors=[];
+ try{
+ const list=await aiCall('aiStatus');const ids=force?list.recheckIds:list.smartIds;
+ if(!Array.isArray(ids))throw Error('กรุณา Deploy Code.gs V4.5 ก่อน');
+ for(const id of ids){if(aiStop)break;document.getElementById('aiProgress').textContent='กำลังประเมิน '+id;
+ try{const r=await aiCall('aiEvaluate',{submission_id:id,smart:true,retry:true,force});renderAIStatus(r);if(r.failedIds.includes(id))errors.push(id);}catch(e){errors.push(id+': '+e.message);}
+ await new Promise(r=>setTimeout(r,1200));}
+ renderAIStatus(await aiCall('aiStatus'));
+ document.getElementById('aiProgress').textContent+=(aiStop?' · พักแล้ว':ids.length?' · จบรอบการประเมิน':' · ไม่มีรายการที่ต้องประเมิน')+(errors.length?' · ผิดพลาด '+errors.length+' รายการ: '+errors.join(', '):'');
+ }catch(e){showToast(e.message,'error');document.getElementById('aiProgress').textContent=e.message;}finally{aiRunning=false;setAIBusy(false);}
+}
+function setAIBusy(b){document.getElementById('aiStartBtn').disabled=b;document.getElementById('aiForceAll').disabled=b;document.getElementById('aiPauseBtn').disabled=!b;}
