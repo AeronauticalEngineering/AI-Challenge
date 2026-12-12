@@ -56,7 +56,8 @@
     ::-webkit-scrollbar-track { background: #f1f5f9; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-  </style>
+  #submitBtn:disabled { background: #e2e8f0 !important; color: #334155 !important; box-shadow:none; }
+</style>
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -199,6 +200,7 @@
         </div>
 
         <form id="submissionForm" onsubmit="handleSubmission(event)" class="p-6 space-y-5">
+<div id="submissionStatus" role="status" class="rounded-xl bg-amber-50 p-3 text-sm">กำลังตรวจสอบสถานะการแข่งขัน</div>
           <!-- Edit Mode Verification Box -->
           <div id="editFieldsBox" class="hidden bg-amber-50/80 border border-amber-200 rounded-xl p-4 space-y-3">
             <p class="text-xs font-medium text-amber-800 flex items-center gap-1.5">
@@ -207,7 +209,7 @@
             <div class="grid grid-cols-1 gap-3">
               <div>
                 <label class="block text-xs font-medium text-slate-700 mb-1">เบอร์โทรศัพท์ *</label>
-                <input type="tel" id="editPin" oninput="clearEditLookup()" maxlength="10" pattern="0[0-9]{9}" inputmode="numeric" placeholder="0812345678" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-brand-orange bg-white">
+                <input type="tel" id="editPin" disabled oninput="clearEditLookup()" maxlength="10" pattern="0[0-9]{9}" inputmode="numeric" placeholder="0812345678" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-brand-orange bg-white">
               </div>
             </div>
           </div>
@@ -278,7 +280,8 @@
             <input id="inputAITool" placeholder="เครื่องมือ AI ที่ใช้ เช่น Gemini, Canva" class="w-full border rounded-xl p-3 mb-2" required><textarea id="inputPrompt" rows="3" required placeholder="วาง Prompt ที่ใช้เจนภาพนี้..." class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-brand-orange"></textarea>
           </div>
 
-          <button type="submit" id="submitBtn" class="w-full py-3 bg-brand-orange hover:bg-brand-orangeHover text-white font-semibold rounded-xl shadow-md transition flex items-center justify-center gap-2">
+          <div id="submissionMessage" role="alert" class="hidden"></div>
+          <button type="submit" id="submitBtn" disabled class="disabled:opacity-60 disabled:cursor-not-allowed w-full py-3 bg-brand-orange hover:bg-brand-orangeHover text-white font-semibold rounded-xl shadow-md transition flex items-center justify-center gap-2">
             <i data-lucide="send" class="w-4 h-4"></i> ส่งผลงานเข้าประกวด
           </button>
         </form>
@@ -496,6 +499,6 @@
 <section class="rounded-xl border border-slate-200 p-4 space-y-3"><h3 class="font-bold text-purple-900">1. สถานะการแข่งขัน</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label for="adminPhase" class="block text-sm mb-1">สถานะ</label><select id="adminPhase" class="border p-2 rounded-lg w-full"><option value="submission">เปิดรับผลงาน</option><option value="closed">ปิดรับผลงาน</option><option value="judging">เปิดให้คะแนน</option><option value="published">ประกาศผล</option></select></div><div><label for="adminDeadline" class="block text-sm mb-1">เวลาปิดรับผลงาน (เวลาท้องถิ่น)</label><input id="adminDeadline" type="datetime-local" class="border rounded-lg p-2 w-full"></div></div><button onclick="adminRequest(true)" class="bg-purple-900 text-white font-semibold p-3 rounded-lg w-full">บันทึกสถานะการแข่งขัน</button></section>
 <section class="rounded-xl border border-slate-200 p-4 space-y-3"><div class="flex justify-between items-center gap-2"><h3 class="font-bold text-purple-900">2. AI Evaluation Center</h3><button onclick="aiStatus()" class="text-xs border rounded-lg px-3 py-2">โหลดสถานะ AI</button></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2"><div class="rounded-xl border border-slate-200 p-3"><p class="text-xs text-slate-600">ผลงานทั้งหมด</p><p id="aiMetricTotal" class="text-2xl font-bold text-slate-900">—</p></div><div class="rounded-xl border border-slate-200 p-3"><p class="text-xs text-slate-600">สำเร็จ</p><p id="aiMetricDone" class="text-2xl font-bold text-green-700">—</p></div><div class="rounded-xl border border-slate-200 p-3"><p class="text-xs text-slate-600">รอประเมิน</p><p id="aiMetricPending" class="text-2xl font-bold text-slate-700">—</p></div><div class="rounded-xl border border-slate-200 p-3"><p class="text-xs text-slate-600">ผิดพลาด</p><p id="aiMetricFailed" class="text-2xl font-bold text-red-700">—</p></div></div><div class="flex justify-between text-sm"><span>ความคืบหน้า</span><span id="aiPercent">—</span></div><div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div id="aiBar" class="h-full bg-purple-700 transition-all" style="width:0%"></div></div><p id="aiProgress" role="status" aria-live="polite" class="text-sm text-slate-600 whitespace-pre-wrap">โหลดสถานะเพื่อเริ่มต้น</p><p class="text-xs text-slate-500">ปิดรับผลงานก่อนเริ่มประเมิน และเปิดหน้านี้ไว้ระหว่างทำงาน</p><button id="aiStartBtn" onclick="aiBatch(false)" class="bg-purple-700 text-white font-semibold p-3 rounded-lg w-full disabled:opacity-40">AI ประเมินผลงานที่ยังไม่ตรวจ</button><button id="aiForceBtn" onclick="if(confirm('ประเมินใหม่ด้วยเกณฑ์ V4.2 เฉพาะผลงานที่ยังไม่มีคะแนนกรรมการ?'))aiBatch(false,true)" class="border border-purple-300 text-purple-900 font-semibold p-3 rounded-lg w-full disabled:opacity-40">ประเมินใหม่ด้วยเกณฑ์ V4.2</button><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><button id="aiRetryBtn" onclick="aiBatch(true)" class="border border-purple-200 text-purple-900 p-2 rounded-lg disabled:opacity-40">ประเมินซ้ำรายการผิดพลาด</button><button id="aiPauseBtn" onclick="aiStop=true;this.disabled=true;document.getElementById('aiProgress').textContent='จะพักหลังจบรายการปัจจุบัน'" disabled class="border p-2 rounded-lg disabled:opacity-40">พักหลังจบรายการปัจจุบัน</button></div><p class="text-xs text-slate-600">Token ที่รายงาน: <strong id="aiTokens">—</strong></p></section>
 <section class="rounded-xl border border-slate-200 p-4"><h3 class="font-bold text-purple-900">3. ความคืบหน้ากรรมการ</h3><p class="mt-2 text-sm">ผลงานที่กรรมการยืนยันครบ <strong id="aiConfirmed" class="text-xl text-purple-900">—</strong> ผลงาน</p></section>
-</div></div></div><script src="app.js"></script>
+</div></div></div><script src="app.js?v=4.4"></script>
 </body>
 </html>
