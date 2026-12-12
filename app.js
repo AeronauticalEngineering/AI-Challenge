@@ -657,6 +657,15 @@ async function togglePresentation(){try{if(document.fullscreenElement)await docu
 
 let aiRunning=false,aiStop=false;
 async function aiCall(action,extra={}){const r=await postV2({action,key:document.getElementById('adminKey').value,...extra});if(r.status!=='success')throw Error(r.message);return r;}
-function renderAIStatus(r){document.getElementById('aiProgress').textContent=`ทั้งหมด ${r.total} | สำเร็จ ${r.done} | รอ ${r.pending} | ผิดพลาด ${r.failed}\nToken ที่รายงาน ${r.tokens} | กรรมการยืนยันครบ ${r.confirmed} ผลงาน`;}
+function renderAIStatus(r){
+ const set=(id,v)=>document.getElementById(id).textContent=v;
+ for(const [id,key] of Object.entries({Total:'total',Done:'done',Pending:'pending',Failed:'failed'}))set('aiMetric'+id,r[key]);
+ const percent=r.total?Math.round(100*r.done/r.total):0;
+ set('aiPercent',percent+'%');document.getElementById('aiBar').style.width=percent+'%';
+ set('aiTokens',Number(r.tokens||0).toLocaleString());set('aiConfirmed',r.confirmed);
+ set('aiProgress',`ประเมินสำเร็จ ${r.done}/${r.total} ผลงาน`);
+}
 async function aiStatus(){try{renderAIStatus(await aiCall('aiStatus'));}catch(e){showToast(e.message,'error');}}
-async function aiBatch(retry){if(aiRunning)return;aiRunning=true;aiStop=false;try{const list=await aiCall('aiStatus');const ids=retry?list.failedIds:list.pendingIds;for(const id of ids){if(aiStop)break;document.getElementById('aiProgress').textContent='กำลังประเมิน '+id;const r=await aiCall('aiEvaluate',{submission_id:id,retry});renderAIStatus(r);await new Promise(r=>setTimeout(r,1200));}await aiStatus();}catch(e){showToast(e.message,'error');}finally{aiRunning=false;}}
+async function aiBatch(retry){if(aiRunning)return;aiRunning=true;aiStop=false;setAIBusy(true);try{const list=await aiCall('aiStatus');const ids=retry?list.failedIds:list.pendingIds;for(const id of ids){if(aiStop)break;document.getElementById('aiProgress').textContent='กำลังประเมิน '+id;const r=await aiCall('aiEvaluate',{submission_id:id,retry});renderAIStatus(r);await new Promise(r=>setTimeout(r,1200));}await aiStatus();}catch(e){showToast(e.message,'error');}finally{aiRunning=false;setAIBusy(false);}}
+
+function setAIBusy(b){document.getElementById("aiStartBtn").disabled=b;document.getElementById("aiRetryBtn").disabled=b;document.getElementById("aiPauseBtn").disabled=!b;}
