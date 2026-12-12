@@ -187,10 +187,23 @@ function buildTopicPills() {
 
 function setTopicFilter(topic) {
   state.selectedTopic = topic;
+  galleryPage = 0;
   buildTopicPills();
   renderGallery();
 }
 
+let galleryPage = 0;
+let galleryTimer = null;
+function gallerySettingsChanged() {
+  galleryPage = 0;
+  clearInterval(galleryTimer);
+  renderGallery();
+  galleryTimer = setInterval(() => {
+    if (document.getElementById('galleryMode').value === 'all' || document.getElementById('galleryPause').checked || document.getElementById('tab-gallery').classList.contains('hidden') || !document.getElementById('detailModal').classList.contains('hidden') || document.hidden) return;
+    galleryPage++; renderGallery();
+  }, Number(document.getElementById('gallerySeconds').value)*1000);
+}
+function galleryMove(delta) { galleryPage += delta; renderGallery(); }
 function renderGallery() {
   const grid = document.getElementById('galleryGrid');
   if (!grid) return;
@@ -206,6 +219,12 @@ function renderGallery() {
     return matchTopic && matchQuery;
   });
 
+  const mode = document.getElementById('galleryMode')?.value || 'all';
+  const size = mode === 'spotlight' ? 1 : Number(document.getElementById('gallerySize')?.value || 6);
+  const pages = Math.max(1, Math.ceil(filtered.length / size));
+  galleryPage = ((galleryPage % pages) + pages) % pages;
+  document.getElementById('galleryPageInfo').textContent = mode === 'all' ? `${filtered.length} ผลงาน` : `หน้า ${galleryPage+1} / ${pages} · ${filtered.length} ผลงาน`;
+  grid.className = mode === 'spotlight' ? 'grid grid-cols-1 gap-5 max-w-xl mx-auto w-full' : mode === 'auto' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5';
   if (filtered.length === 0) {
     grid.innerHTML = `
       <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400">
@@ -217,16 +236,16 @@ function renderGallery() {
   }
 
   // Show newest first
-  const reversed = [...filtered].reverse();
+  const reversed = mode === "all" ? [...filtered].reverse() : [...filtered].sort((a,b)=>String(a.submission_id).localeCompare(String(b.submission_id),undefined,{numeric:true})).slice(galleryPage*size,(galleryPage+1)*size);
 
   grid.innerHTML = reversed.map(item => `
     <div onclick="openDetailModal('${escapeHtml(item.submission_id)}')" class="group bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition overflow-hidden cursor-pointer flex flex-col">
       <div class="relative aspect-square bg-slate-900 overflow-hidden">
         <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.caption)}" loading="lazy" class="w-full h-full object-contain group-hover:scale-105 transition duration-300" onerror="this.src='https://placehold.co/600x600/0f172a/ffffff?text=No+Image'">
-        <span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-brand-navy/85 backdrop-blur-xs text-white text-xs font-bold shadow">
+        <span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-yellow-300 text-purple-950 text-sm font-bold shadow">
           ${escapeHtml(item.submission_id)}
         </span>
-        <span class="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-brand-orange/90 text-white text-[11px] font-medium shadow">
+        <span class="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-white text-purple-950 text-sm font-bold shadow">
           ${escapeHtml(item.topic || '-')}
         </span>
       </div>
