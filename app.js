@@ -40,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const form = document.getElementById("submissionForm");
   form.addEventListener("invalid", e => { showSubmissionMessage(e.target.validationMessage || "กรุณาตรวจสอบข้อมูล", true); }, true);
+  initAITools46();
   updatePhase();
   // Initial Data Fetch
   fetchAllData(true);
@@ -380,6 +381,7 @@ async function handleSubmission(event) {
     return;
   }
 
+  if (!syncAITools46()) { showSubmissionMessage("กรุณาเลือกเครื่องมือ AI และระบุชื่อเมื่อเลือกอื่นๆ", true); return; }
   const payload = {
     action: state.submitMode === 'new' ? 'submitEntry' : 'updateEntry',
     full_name: document.getElementById('inputFullName').value.trim(),
@@ -683,7 +685,7 @@ async function postV2(payload){const r=await fetch(API_URL,{method:'POST',header
 function openAdmin(){const m=document.getElementById('adminModal');m.classList.remove('hidden');m.classList.add('flex');}
 async function adminRequest(save){try{const d=document.getElementById('adminDeadline').value;const r=await postV2({action:save?'adminSet':'adminGet',key:document.getElementById('adminKey').value,phase:document.getElementById('adminPhase').value,deadline:d?new Date(d).toISOString():''});if(r.status!=='success')throw Error(r.message);document.getElementById('adminPhase').value=r.settings.phase;document.getElementById('adminDeadline').value=r.settings.deadline?new Date(Date.parse(r.settings.deadline)-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16):'';showToast('สำเร็จ');await fetchAllData(false);}catch(e){showToast(e.message,'error');}}
 function clearEditLookup(){state.editSelected=null;state.editPhone=null;state.editEntries=[];const box=document.getElementById('editChoices');if(box){box.replaceChildren();box.classList.add('hidden');}}
-function selectEditEntry(entry){state.editSelected=entry.submission_id;state.compressedImageBase64=null;document.getElementById('inputImageFile').value='';for(const [id,k] of Object.entries({inputFullName:'full_name',inputContact:'contact_info',inputTopic:'topic',inputCaption:'caption',inputPrompt:'prompt',inputAITool:'ai_tool'}))document.getElementById(id).value=entry[k]||'';document.getElementById('imagePreview').src=entry.image_url;document.getElementById('imagePreviewWrapper').classList.remove('hidden');document.getElementById('uploadPlaceholder').classList.add('hidden');showToast('โหลดผลงานแล้ว');}
+function selectEditEntry(entry){state.editSelected=entry.submission_id;state.compressedImageBase64=null;document.getElementById('inputImageFile').value='';for(const [id,k] of Object.entries({inputFullName:'full_name',inputContact:'contact_info',inputTopic:'topic',inputCaption:'caption',inputPrompt:'prompt',inputAITool:'ai_tool'}))document.getElementById(id).value=entry[k]||'';restoreAITools46(entry.ai_tool);document.getElementById('imagePreview').src=entry.image_url;document.getElementById('imagePreviewWrapper').classList.remove('hidden');document.getElementById('uploadPlaceholder').classList.add('hidden');showToast('โหลดผลงานแล้ว');}
 async function loadEntry(){const phone=document.getElementById('editPin').value.trim();clearEditLookup();if(!/^0[0-9]{9}$/.test(phone)){showToast('กรุณากรอกเบอร์โทรศัพท์ 10 หลัก','error');return;}showLoader(true);try{const r=await postV2({action:'loadEntry',pin:phone});if(r.status!=='success')throw Error(r.message);if(document.getElementById('editPin').value.trim()!==phone||state.submitMode!=='edit')return;state.editPhone=phone;state.editEntries=r.entries;if(r.entries.length===1){selectEditEntry(r.entries[0]);return;}const box=document.getElementById('editChoices');box.classList.remove('hidden');const label=document.createElement('p');label.textContent='เลือกผลงานที่ต้องการแก้ไข';box.append(label);for(const entry of r.entries){const btn=document.createElement('button');btn.type='button';btn.className='block w-full p-3 text-left rounded-xl bg-purple-100';btn.textContent=entry.topic+' — '+entry.caption;btn.onclick=()=>selectEditEntry(entry);box.append(btn);}}catch(e){showToast(e.message,'error');}finally{showLoader(false);}}
 function submissionOpen(){
  const s=state.settings||{};
@@ -738,3 +740,7 @@ async function aiBatch(){
  }catch(e){showToast(e.message,'error');document.getElementById('aiProgress').textContent=e.message;}finally{aiRunning=false;setAIBusy(false);}
 }
 function setAIBusy(b){document.getElementById('aiStartBtn').disabled=b;document.getElementById('aiForceAll').disabled=b;document.getElementById('aiPauseBtn').disabled=!b;}
+
+function syncAITools46(){const choices=[...document.querySelectorAll('[name="aiToolChoice"]:checked')].map(x=>x.value);const other=document.getElementById('aiToolOther');const active=choices.includes('อื่นๆ');other.disabled=!active;other.classList.toggle('hidden',!active);const value=choices.filter(x=>x!=='อื่นๆ');if(active&&other.value.trim())value.push(other.value.trim());document.getElementById('inputAITool').value=value.join(', ');return value.length>0&&(!active||!!other.value.trim());}
+function restoreAITools46(value){const parts=String(value||'').split(',').map(x=>x.trim()).filter(Boolean);const boxes=[...document.querySelectorAll('[name="aiToolChoice"]')];const known=boxes.filter(x=>x.value!=='อื่นๆ');known.forEach(x=>x.checked=parts.some(p=>p.toLowerCase()===x.value.toLowerCase()));const extra=parts.filter(p=>!known.some(x=>x.value.toLowerCase()===p.toLowerCase()));boxes.find(x=>x.value==='อื่นๆ').checked=extra.length>0;document.getElementById('aiToolOther').value=extra.join(', ');syncAITools46();}
+function initAITools46(){document.getElementById('aiToolChoices').addEventListener('change',syncAITools46);document.getElementById('aiToolOther').addEventListener('input',syncAITools46);document.getElementById('submissionForm').addEventListener('reset',()=>setTimeout(syncAITools46,0));syncAITools46();}
