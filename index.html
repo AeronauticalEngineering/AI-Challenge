@@ -266,7 +266,7 @@
 
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1">คำสั่ง Prompt ที่ใช้สร้างภาพ <span class="text-red-500">*</span></label>
-            <textarea id="inputPrompt" rows="3" required placeholder="วาง Prompt ที่ใช้เจนภาพนี้..." class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-brand-orange"></textarea>
+            <input id="inputAITool" placeholder="เครื่องมือ AI ที่ใช้ เช่น Gemini, Canva" class="w-full border rounded-xl p-3 mb-2" required><textarea id="inputPrompt" rows="3" required placeholder="วาง Prompt ที่ใช้เจนภาพนี้..." class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-brand-orange"></textarea>
           </div>
 
           <button type="submit" id="submitBtn" class="w-full py-3 bg-brand-orange hover:bg-brand-orangeHover text-white font-semibold rounded-xl shadow-md transition flex items-center justify-center gap-2">
@@ -459,45 +459,11 @@
           </div>
         </div>
 
-        <!-- 4 Scoring Criteria -->
-        <div class="space-y-3">
-          <div class="bg-white p-3 rounded-xl border border-slate-200">
-            <div class="flex justify-between text-xs font-semibold mb-1.5">
-              <span>1. ความคิดสร้างสรรค์ (Creativity)</span>
-              <span class="text-brand-orange"><span id="valC1">25</span> / 30</span>
-            </div>
-            <input type="range" id="rangeC1" min="0" max="30" value="25" oninput="updateScoreSum()" class="w-full accent-brand-orange">
-          </div>
-
-          <div class="bg-white p-3 rounded-xl border border-slate-200">
-            <div class="flex justify-between text-xs font-semibold mb-1.5">
-              <span>2. ความตรงประเด็นและสื่อความหมาย (Relevance)</span>
-              <span class="text-brand-orange"><span id="valC2">25</span> / 30</span>
-            </div>
-            <input type="range" id="rangeC2" min="0" max="30" value="25" oninput="updateScoreSum()" class="w-full accent-brand-orange">
-          </div>
-
-          <div class="bg-white p-3 rounded-xl border border-slate-200">
-            <div class="flex justify-between text-xs font-semibold mb-1.5">
-              <span>3. ความสวยงามและองค์ประกอบภาพ (Visual Quality)</span>
-              <span class="text-brand-orange"><span id="valC3">16</span> / 20</span>
-            </div>
-            <input type="range" id="rangeC3" min="0" max="20" value="16" oninput="updateScoreSum()" class="w-full accent-brand-orange">
-          </div>
-
-          <div class="bg-white p-3 rounded-xl border border-slate-200">
-            <div class="flex justify-between text-xs font-semibold mb-1.5">
-              <span>4. ความสมบูรณ์ของคำสั่ง Prompt</span>
-              <span class="text-brand-orange"><span id="valC4">16</span> / 20</span>
-            </div>
-            <input type="range" id="rangeC4" min="0" max="20" value="16" oninput="updateScoreSum()" class="w-full accent-brand-orange">
-          </div>
-        </div>
-
+<div id="aiSummary" class="bg-purple-50 p-3 rounded-xl text-sm"></div><button type="button" onclick="useAIScore()" class="bg-purple-100 rounded-xl p-2 w-full">ใช้คะแนนตาม AI</button><div class="space-y-3"><div class="bg-white p-3 rounded-xl border"><div class="flex justify-between text-sm font-semibold"><span>1. ความถูกต้องของข้อมูล</span><span><span id="valC1">0</span> / 25</span></div><input type="range" id="rangeC1" min="0" max="25" value="0" oninput="updateScoreSum()" class="w-full accent-brand-orange"><p id="aiReason1" class="text-xs text-slate-600 whitespace-pre-wrap"></p></div><div class="bg-white p-3 rounded-xl border"><div class="flex justify-between text-sm font-semibold"><span>2. ประสิทธิภาพในการสื่อสาร</span><span><span id="valC2">0</span> / 25</span></div><input type="range" id="rangeC2" min="0" max="25" value="0" oninput="updateScoreSum()" class="w-full accent-brand-orange"><p id="aiReason2" class="text-xs text-slate-600 whitespace-pre-wrap"></p></div><div class="bg-white p-3 rounded-xl border"><div class="flex justify-between text-sm font-semibold"><span>3. ความคิดสร้างสรรค์</span><span><span id="valC3">0</span> / 20</span></div><input type="range" id="rangeC3" min="0" max="20" value="0" oninput="updateScoreSum()" class="w-full accent-brand-orange"><p id="aiReason3" class="text-xs text-slate-600 whitespace-pre-wrap"></p></div><div class="bg-white p-3 rounded-xl border"><div class="flex justify-between text-sm font-semibold"><span>4. การประยุกต์ใช้ AI</span><span><span id="valC4">0</span> / 20</span></div><input type="range" id="rangeC4" min="0" max="20" value="0" oninput="updateScoreSum()" class="w-full accent-brand-orange"><p id="aiReason4" class="text-xs text-slate-600 whitespace-pre-wrap"></p></div><div class="bg-white p-3 rounded-xl border"><div class="flex justify-between text-sm font-semibold"><span>5. ความสวยงามและการจัดวาง</span><span><span id="valC5">0</span> / 10</span></div><input type="range" id="rangeC5" min="0" max="10" value="0" oninput="updateScoreSum()" class="w-full accent-brand-orange"><p id="aiReason5" class="text-xs text-slate-600 whitespace-pre-wrap"></p></div></div>
         <!-- Total & Comment -->
         <div class="flex items-center justify-between bg-brand-navy text-white px-4 py-3 rounded-xl">
           <span class="text-sm font-medium">คะแนนรวมทั้งหมด</span>
-          <span class="text-xl font-bold text-brand-orange"><span id="scoreTotalDisplay">82</span> <span class="text-xs text-slate-300 font-normal">/ 100</span></span>
+          <span class="text-xl font-bold text-brand-orange"><span id="scoreTotalDisplay">0</span> <span class="text-xs text-slate-300 font-normal">/ 100</span></span>
         </div>
 
         <div>
@@ -507,12 +473,12 @@
 
         <div class="flex gap-2 pt-1">
           <button type="button" onclick="closeModal('scoreModal')" class="w-1/3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-xl transition">ยกเลิก</button>
-          <button type="submit" class="w-2/3 py-2.5 bg-brand-orange hover:bg-brand-orangeHover text-white text-sm font-semibold rounded-xl shadow transition">บันทึกคะแนน</button>
+          <button type="submit" class="w-2/3 py-2.5 bg-brand-orange hover:bg-brand-orangeHover text-white text-sm font-semibold rounded-xl shadow transition">ยืนยันคะแนน</button>
         </div>
       </form>
     </div>
   </div>
 
-  <div id="adminModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 p-4"><div class="bg-white rounded-2xl p-5 w-full max-w-md space-y-3"><h2 class="font-bold text-xl">Competition Control Center</h2><input id="adminKey" type="password" placeholder="Admin key" class="border rounded-lg p-2 w-full"><button onclick="adminRequest(false)" class="bg-purple-100 p-2 rounded-lg w-full">ตรวจสอบสิทธิ์ / โหลดสถานะ</button><select id="adminPhase" class="border p-2 rounded-lg w-full"><option value="submission">เปิดรับผลงาน</option><option value="closed">ปิดรับผลงาน</option><option value="judging">เปิดให้คะแนน</option><option value="published">ประกาศผล</option></select><label class="block text-sm">เวลาปิดรับผลงาน (เวลาท้องถิ่น)</label><input id="adminDeadline" type="datetime-local" class="border rounded-lg p-2 w-full"><button onclick="adminRequest(true)" class="bg-purple-800 text-white p-3 rounded-lg w-full">บันทึกสถานะ</button><button onclick="closeModal('adminModal')" class="w-full p-2">ปิด</button></div></div><script src="app.js"></script>
+  <div id="adminModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 p-4"><div class="bg-white rounded-2xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto space-y-3"><h2 class="font-bold text-xl">Competition Control Center</h2><input id="adminKey" type="password" placeholder="Admin key" class="border rounded-lg p-2 w-full"><button onclick="adminRequest(false)" class="bg-purple-100 p-2 rounded-lg w-full">ตรวจสอบสิทธิ์ / โหลดสถานะ</button><select id="adminPhase" class="border p-2 rounded-lg w-full"><option value="submission">เปิดรับผลงาน</option><option value="closed">ปิดรับผลงาน</option><option value="judging">เปิดให้คะแนน</option><option value="published">ประกาศผล</option></select><label class="block text-sm">เวลาปิดรับผลงาน (เวลาท้องถิ่น)</label><input id="adminDeadline" type="datetime-local" class="border rounded-lg p-2 w-full"><button onclick="adminRequest(true)" class="bg-purple-800 text-white p-3 rounded-lg w-full">บันทึกสถานะ</button><div class="border-t pt-3 space-y-2"><h3 class="font-bold text-purple-800">AI Evaluation Center</h3><p id="aiProgress" class="text-sm whitespace-pre-wrap">โหลดสถานะเพื่อเริ่มต้น</p><button onclick="aiBatch(false)" class="bg-purple-700 text-white p-2 rounded-lg w-full">AI ประเมินผลงานทั้งหมด</button><button onclick="aiBatch(true)" class="bg-purple-100 p-2 rounded-lg w-full">ประเมินซ้ำรายการผิดพลาด</button><button onclick="aiStop=true" class="border p-2 rounded-lg w-full">พักหลังจบรายการปัจจุบัน</button><button onclick="aiStatus()" class="border p-2 rounded-lg w-full">โหลดสถานะ AI</button></div><button onclick="closeModal('adminModal')" class="w-full p-2">ปิด</button></div></div><script src="app.js"></script>
 </body>
 </html>
