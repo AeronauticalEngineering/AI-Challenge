@@ -38,6 +38,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  const form = document.getElementById("submissionForm");
+  form.addEventListener("invalid", e => { showSubmissionMessage(e.target.validationMessage || "กรุณาตรวจสอบข้อมูล", true); }, true);
+  updatePhase();
   // Initial Data Fetch
   fetchAllData(true);
 
@@ -73,6 +76,7 @@ function switchTab(tabName) {
 
   // Re-render relevant view
   if (tabName === 'gallery') renderGallery();
+  if (tabName === 'submission' || tabName === 'submit') { updatePhase(); fetchAllData(false); }
   if (tabName === 'judging' && state.currentJudge) renderJudgingGrid();
   if (tabName === 'leaderboard') renderLeaderboard();
 }
@@ -318,6 +322,10 @@ function setSubmitMode(mode) {
     imageStar.classList.add('hidden');
     submitBtn.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> บันทึกการแก้ไขผลงาน';
   }
+  document.getElementById("editPin").disabled = mode !== "edit";
+  newPinInput.disabled = mode !== "new";
+  showSubmissionMessage("");
+  updatePhase();
   lucide.createIcons();
 }
 
@@ -364,9 +372,11 @@ function handleImagePreview(event) {
 async function handleSubmission(event) {
   event.preventDefault();
   if(state.sending)return;
+  if (!submissionOpen()) { updatePhase(); return; }
+  showSubmissionMessage("");
 
   if (state.submitMode === 'new' && !state.compressedImageBase64) {
-    showToast('กรุณาเลือกรูปภาพผลงานก่อนกดส่ง', 'error');
+    showSubmissionMessage('กรุณาเลือกรูปภาพผลงานก่อนกดส่ง', true); showToast('กรุณาเลือกรูปภาพผลงานก่อนกดส่ง', 'error');
     return;
   }
 
@@ -388,12 +398,12 @@ async function handleSubmission(event) {
     payload.submission_id = state.editSelected || '';
     payload.pin = document.getElementById('editPin').value.trim();
     if (!payload.submission_id || payload.pin !== state.editPhone) {
-      showToast('กรุณาโหลดและเลือกผลงานด้วยเบอร์โทรศัพท์ก่อน', 'error');
+      showSubmissionMessage('กรุณาโหลดและเลือกผลงานด้วยเบอร์โทรศัพท์ก่อน', true); showToast('กรุณาโหลดและเลือกผลงานด้วยเบอร์โทรศัพท์ก่อน', 'error');
       return;
     }
   }
 
-  state.sending=true; showLoader(true, 'กำลังอัปโหลดรูปภาพและบันทึกข้อมูล...');
+  state.sending=true; updatePhase(); showLoader(true, 'กำลังอัปโหลดรูปภาพและบันทึกข้อมูล...');
 
   try {
     const res = await fetch(API_URL, {
@@ -405,6 +415,7 @@ async function handleSubmission(event) {
 
     if (json.status === 'success') {
       showToast(json.message);
+      showSubmissionMessage('บันทึกผลงานสำเร็จ');
       document.getElementById('submissionForm').reset(); clearEditLookup();
       state.compressedImageBase64 = null;
       document.getElementById('uploadPlaceholder').classList.remove('hidden');
@@ -415,13 +426,17 @@ async function handleSubmission(event) {
 
       await fetchAllData(false);
     } else {
+      showSubmissionMessage(json.message || 'บันทึกไม่สำเร็จ', true);
       showToast(json.message || 'บันทึกไม่สำเร็จ', 'error');
+      await fetchAllData(false);
     }
   } catch (err) {
     console.error(err);
-    showToast('เกิดข้อผิดพลาดในการส่งข้อมูล', 'error');
+    showSubmissionMessage('ไม่สามารถยืนยันผลการบันทึกได้ กรุณาตรวจสอบ Live Gallery ก่อนส่งซ้ำ', true);
+    showToast('ไม่สามารถยืนยันผลการบันทึกได้', 'error');
   } finally {
     state.sending=false;
+    updatePhase();
     showLoader(false);
   }
 }
@@ -670,7 +685,29 @@ async function adminRequest(save){try{const d=document.getElementById('adminDead
 function clearEditLookup(){state.editSelected=null;state.editPhone=null;state.editEntries=[];const box=document.getElementById('editChoices');if(box){box.replaceChildren();box.classList.add('hidden');}}
 function selectEditEntry(entry){state.editSelected=entry.submission_id;state.compressedImageBase64=null;document.getElementById('inputImageFile').value='';for(const [id,k] of Object.entries({inputFullName:'full_name',inputContact:'contact_info',inputTopic:'topic',inputCaption:'caption',inputPrompt:'prompt',inputAITool:'ai_tool'}))document.getElementById(id).value=entry[k]||'';document.getElementById('imagePreview').src=entry.image_url;document.getElementById('imagePreviewWrapper').classList.remove('hidden');document.getElementById('uploadPlaceholder').classList.add('hidden');showToast('โหลดผลงานแล้ว');}
 async function loadEntry(){const phone=document.getElementById('editPin').value.trim();clearEditLookup();if(!/^0[0-9]{9}$/.test(phone)){showToast('กรุณากรอกเบอร์โทรศัพท์ 10 หลัก','error');return;}showLoader(true);try{const r=await postV2({action:'loadEntry',pin:phone});if(r.status!=='success')throw Error(r.message);if(document.getElementById('editPin').value.trim()!==phone||state.submitMode!=='edit')return;state.editPhone=phone;state.editEntries=r.entries;if(r.entries.length===1){selectEditEntry(r.entries[0]);return;}const box=document.getElementById('editChoices');box.classList.remove('hidden');const label=document.createElement('p');label.textContent='เลือกผลงานที่ต้องการแก้ไข';box.append(label);for(const entry of r.entries){const btn=document.createElement('button');btn.type='button';btn.className='block w-full p-3 text-left rounded-xl bg-purple-100';btn.textContent=entry.topic+' — '+entry.caption;btn.onclick=()=>selectEditEntry(entry);box.append(btn);}}catch(e){showToast(e.message,'error');}finally{showLoader(false);}}
-function updatePhase(){const s=state.settings||{};const left=s.deadline?Math.max(0,Math.ceil((Date.parse(s.deadline)-Date.now())/1000)):null;const open=s.phase==='submission'&&(left===null||left>0);document.getElementById('phaseBanner').textContent=open?'เปิดรับผลงาน'+(left===null?'':' • เหลือ '+Math.floor(left/60)+' นาที '+left%60+' วินาที'):({judging:'กรรมการกำลังให้คะแนน',published:'ประกาศผลแล้ว'}[s.phase]||'ปิดรับผลงาน');document.getElementById('submitBtn').disabled=!open;}
+function submissionOpen(){
+ const s=state.settings||{};
+ return s.phase==='submission' && (!s.deadline || Date.now()<Date.parse(s.deadline));
+}
+function showSubmissionMessage(message,error=false){
+ const el=document.getElementById('submissionMessage');
+ el.textContent=message;
+ el.className=message?'rounded-xl border p-3 text-sm '+(error?'bg-red-50 text-red-800 border-red-200':'bg-emerald-50 text-emerald-800 border-emerald-200'):'hidden';
+}
+function updatePhase(){
+ const s=state.settings||{}, open=submissionOpen();
+ const left=s.deadline?Math.max(0,Math.ceil((Date.parse(s.deadline)-Date.now())/1000)):null;
+ const status=!s.phase?'กำลังตรวจสอบสถานะการแข่งขัน':open?'เปิดรับผลงาน':({judging:'กรรมการกำลังให้คะแนน',published:'ประกาศผลแล้ว'}[s.phase]||'ปิดรับผลงาน');
+ document.getElementById('phaseBanner').textContent=status+(open&&left!==null?' • เหลือ '+Math.floor(left/60)+' นาที '+left%60+' วินาที':'');
+ const banner=document.getElementById('submissionStatus');
+ banner.textContent=status+(open?' • สามารถส่งและแก้ไขผลงานได้':s.phase?' • ไม่สามารถส่งหรือแก้ไขผลงานได้':' • กรุณารอสักครู่ หรือกดรีเฟรช');
+ banner.className='rounded-xl border p-3 text-sm font-semibold '+(open?'bg-emerald-50 text-emerald-800 border-emerald-200':'bg-amber-50 text-amber-900 border-amber-200');
+ const btn=document.getElementById('submitBtn');
+ btn.disabled=!open||!!state.sending;
+ const label=state.sending?'กำลังส่งผลงาน...':!s.phase?'กำลังตรวจสอบสถานะ...':!open?'ปิดรับผลงานแล้ว':state.submitMode==='edit'?'บันทึกการแก้ไขผลงาน':'ส่งผลงานเข้าประกวด';
+ if(btn.textContent.trim()!==label){btn.textContent=label;}
+}
+
 setInterval(()=>{if(state.settings)updatePhase();},1000);
 async function togglePresentation(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch(e){showToast('อุปกรณ์นี้ไม่รองรับเต็มจอ','info');}}
 
