@@ -666,6 +666,6 @@ function renderAIStatus(r){
  set('aiProgress',`ประเมินสำเร็จ ${r.done}/${r.total} ผลงาน`);
 }
 async function aiStatus(){try{renderAIStatus(await aiCall('aiStatus'));}catch(e){showToast(e.message,'error');}}
-async function aiBatch(retry){if(aiRunning)return;aiRunning=true;aiStop=false;setAIBusy(true);try{const list=await aiCall('aiStatus');const ids=retry?list.failedIds:list.pendingIds;for(const id of ids){if(aiStop)break;document.getElementById('aiProgress').textContent='กำลังประเมิน '+id;const r=await aiCall('aiEvaluate',{submission_id:id,retry});renderAIStatus(r);await new Promise(r=>setTimeout(r,1200));}await aiStatus();}catch(e){showToast(e.message,'error');}finally{aiRunning=false;setAIBusy(false);}}
+async function aiBatch(retry,force=false){if(aiRunning)return;aiRunning=true;aiStop=false;setAIBusy(true);try{const list=await aiCall('aiStatus');const ids=force?list.recheckIds:retry?list.failedIds:list.pendingIds;for(const id of ids){if(aiStop)break;document.getElementById('aiProgress').textContent='กำลังประเมิน '+id;const r=await aiCall('aiEvaluate',{submission_id:id,retry,force});renderAIStatus(r);await new Promise(r=>setTimeout(r,1200));}await aiStatus();}catch(e){showToast(e.message,'error');}finally{aiRunning=false;setAIBusy(false);}}
 
-function setAIBusy(b){document.getElementById("aiStartBtn").disabled=b;document.getElementById("aiRetryBtn").disabled=b;document.getElementById("aiPauseBtn").disabled=!b;}
+function setAIBusy(b){document.getElementById("aiStartBtn").disabled=b;document.getElementById("aiForceBtn").disabled=b;document.getElementById("aiRetryBtn").disabled=b;document.getElementById("aiPauseBtn").disabled=!b;}
