@@ -17,7 +17,7 @@ let state = {
   compressedImageBase64: null,
   compressedMimeType: 'image/jpeg',
   currentJudge: null, // { judge_id, judge_name, weight }
-  hideScores: false,
+
   refreshTimer: null
 };
 
@@ -115,6 +115,7 @@ function showToast(message, type = 'success') {
 
 function closeModal(modalId) {
   const el = document.getElementById(modalId);
+  if (modalId === 'adminModal') { document.getElementById('privateRanking').replaceChildren(); }
   if (el) {
     el.classList.add('hidden');
     el.classList.remove('flex');
@@ -139,7 +140,7 @@ async function fetchAllData(showSpinner = false) {
     if (json.status === 'success') {
       state.submissions = json.submissions || [];
       state.leaderboard = json.leaderboard || [];
-      state.settings = json.settings || {}; state.scoredCount=json.scoredCount||0; state.scores=[];
+      state.settings = json.settings || {}; state.scores=[];
       if(state.currentJudge){const r=await postV2({action:'judgeScores',token:state.currentJudge.token});if(r.status==='success'){state.scores=r.scores;state.aiEvaluations=r.evaluations||[];}else logoutJudge();} updatePhase();
 
       updateStats();
@@ -171,8 +172,7 @@ function updateStats() {
   const uniqueTopics = new Set(state.submissions.map(s => s.topic).filter(Boolean));
   document.getElementById('statTotalTopics').textContent = uniqueTopics.size;
 
-  const scoredSubmissions = new Set(state.scores.map(sc => sc.submission_id).filter(Boolean));
-  document.getElementById('statScoredCount').textContent = state.scoredCount || 0;
+
 }
 
 function buildTopicPills() {
@@ -602,13 +602,6 @@ async function handleScoreSubmit(event) {
 // ============================================================================
 // TAB 4: LEADERBOARD
 // ============================================================================
-function toggleBlindScore() {
-  state.hideScores = !state.hideScores;
-  const label = document.getElementById('blindScoreLabel');
-  label.textContent = state.hideScores ? 'แสดงตัวเลขคะแนน' : 'ซ่อนตัวเลขคะแนน (โหมดลุ้นผล)';
-  renderLeaderboard();
-}
-
 function renderLeaderboard() {
   const podiumEl = document.getElementById('podiumContainer');
   const tbody = document.getElementById('leaderboardTableBody');
@@ -618,12 +611,12 @@ function renderLeaderboard() {
 
   if (list.length === 0) {
     podiumEl.innerHTML = '';
-    tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400">ยังไม่ประกาศผลการแข่งขัน หรือยังไม่มีคะแนน</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="py-10 text-center text-slate-400">อยู่ระหว่างการพิจารณาผลงาน · โปรดรอประกาศผลอย่างเป็นทางการ</td></tr>`;
     return;
   }
 
   // Render Top 3 Podium
-  const top3 = list.slice(0, 3);
+  const top3 = list.filter(x=>Number(x.rank)<=3);
   const medalColors = [
     { badge: 'bg-amber-400 text-amber-950', border: 'border-amber-300', label: '🥇 อันดับ 1' },
     { badge: 'bg-slate-300 text-slate-900', border: 'border-slate-300', label: '🥈 อันดับ 2' },
@@ -631,8 +624,7 @@ function renderLeaderboard() {
   ];
 
   podiumEl.innerHTML = top3.map((item, idx) => {
-    const style = medalColors[idx];
-    const scoreText = state.hideScores ? '??.??' : Number(item.average_score || 0).toFixed(2);
+    const style = medalColors[Math.min(2,Math.max(0,Number(item.rank)-1))];
     return `
       <div class="bg-white rounded-2xl border-2 ${style.border} p-4 shadow-sm flex items-center gap-4">
         <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.submission_id)}" class="w-20 h-20 rounded-xl object-cover bg-slate-900 shrink-0 cursor-pointer" onclick="openDetailModal('${escapeHtml(item.submission_id)}')">
@@ -640,7 +632,6 @@ function renderLeaderboard() {
           <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${style.badge} mb-1">${style.label}</span>
           <h4 class="text-sm font-bold text-brand-navy truncate">${escapeHtml(item.full_name)}</h4>
           <p class="text-xs text-slate-500 truncate">${escapeHtml(item.submission_id)} • ${escapeHtml(item.topic)}</p>
-          <p class="text-lg font-extrabold text-brand-orange mt-1">${scoreText} <span class="text-xs font-normal text-slate-400">คะแนน</span></p>
         </div>
       </div>
     `;
@@ -648,7 +639,6 @@ function renderLeaderboard() {
 
   // Render Table
   tbody.innerHTML = list.map(item => {
-    const scoreText = state.hideScores ? '••.••' : Number(item.average_score || 0).toFixed(2);
     return `
       <tr class="hover:bg-slate-50/80 transition">
         <td class="py-3 px-4 text-center font-bold text-brand-navy">#${escapeHtml(item.rank)}</td>
@@ -660,10 +650,6 @@ function renderLeaderboard() {
         </td>
         <td class="py-3 px-4 font-medium text-slate-800">${escapeHtml(item.full_name)}</td>
         <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(item.topic)}</td>
-        <td class="py-3 px-4 text-center">
-          <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">${escapeHtml(item.judges_count)} ท่าน</span>
-        </td>
-        <td class="py-3 px-4 text-right font-bold text-brand-orange text-base">${scoreText}</td>
       </tr>
     `;
   }).join('');
@@ -744,3 +730,11 @@ function setAIBusy(b){document.getElementById('aiStartBtn').disabled=b;document.
 function syncAITools46(){const choices=[...document.querySelectorAll('[name="aiToolChoice"]:checked')].map(x=>x.value);const other=document.getElementById('aiToolOther');const active=choices.includes('อื่นๆ');other.disabled=!active;other.classList.toggle('hidden',!active);const value=choices.filter(x=>x!=='อื่นๆ');if(active&&other.value.trim())value.push(other.value.trim());document.getElementById('inputAITool').value=value.join(', ');return value.length>0&&(!active||!!other.value.trim());}
 function restoreAITools46(value){const parts=String(value||'').split(',').map(x=>x.trim()).filter(Boolean);const boxes=[...document.querySelectorAll('[name="aiToolChoice"]')];const known=boxes.filter(x=>x.value!=='อื่นๆ');known.forEach(x=>x.checked=parts.some(p=>p.toLowerCase()===x.value.toLowerCase()));const extra=parts.filter(p=>!known.some(x=>x.value.toLowerCase()===p.toLowerCase()));boxes.find(x=>x.value==='อื่นๆ').checked=extra.length>0;document.getElementById('aiToolOther').value=extra.join(', ');syncAITools46();}
 function initAITools46(){document.getElementById('aiToolChoices').addEventListener('change',syncAITools46);document.getElementById('aiToolOther').addEventListener('input',syncAITools46);document.getElementById('submissionForm').addEventListener('reset',()=>setTimeout(syncAITools46,0));syncAITools46();}
+
+async function loadPrivateRanking47(){
+ const box=document.getElementById('privateRanking');box.textContent='กำลังโหลด...';
+ try{const r=await postV2({action:'adminRanking',key:document.getElementById('adminKey').value});if(r.status!=='success')throw Error(r.message);
+ if(document.getElementById('adminModal').classList.contains('hidden'))return;
+ box.innerHTML=r.ranking.length?'<table class="w-full text-sm text-left"><thead><tr><th>อันดับ</th><th>ผลงาน / ชื่อ</th><th>กรรมการ</th><th>คะแนน</th></tr></thead><tbody>'+r.ranking.map(x=>`<tr class="border-t"><td class="p-2">${escapeHtml(x.rank)}</td><td>${escapeHtml(x.submission_id)} · ${escapeHtml(x.full_name)}</td><td>${escapeHtml(x.judges_count)}</td><td class="font-bold">${Number(x.average_score).toFixed(2)}</td></tr>`).join('')+'</tbody></table>':'ยังไม่มีผลงานที่กรรมการยืนยันครบ';
+ }catch(e){box.textContent=e.message;}
+}
