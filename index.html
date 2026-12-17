@@ -138,15 +138,6 @@
             <p id="statTotalTopics" class="text-2xl font-bold text-brand-navy">0</p>
           </div>
         </div>
-        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3.5">
-          <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <i data-lucide="check-circle-2" class="w-6 h-6"></i>
-          </div>
-          <div>
-            <p class="text-xs text-slate-500">ตรวจให้คะแนนแล้ว</p>
-            <p id="statScoredCount" class="text-2xl font-bold text-brand-navy">0</p>
-          </div>
-        </div>
         <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
           <div>
             <p class="text-xs text-slate-500">Auto-Refresh (15 วิ)</p>
@@ -361,13 +352,11 @@
       <div class="bg-brand-navy text-white p-5 rounded-2xl shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 class="text-lg md:text-xl font-bold flex items-center gap-2">
-            <i data-lucide="award" class="w-6 h-6 text-brand-orange"></i> อันดับคะแนนรวม (Real-Time Leaderboard)
+            <i data-lucide="award" class="w-6 h-6 text-brand-orange"></i> ประกาศผลการแข่งขัน
           </h2>
-          <p class="text-xs text-slate-300 mt-0.5">คำนวณจากคะแนนเฉลี่ยของคณะกรรมการทั้งหมด (เต็ม 100 คะแนน)</p>
+          <p class="text-xs text-slate-300 mt-0.5">แสดงเฉพาะผู้ได้รับรางวัลหลังประกาศผลอย่างเป็นทางการ</p>
         </div>
-        <button onclick="toggleBlindScore()" id="blindScoreBtn" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-medium flex items-center gap-2 self-start sm:self-auto transition">
-          <i data-lucide="eye-off" class="w-4 h-4 text-brand-orange"></i> <span id="blindScoreLabel">ซ่อนตัวเลขคะแนน (โหมดลุ้นผล)</span>
-        </button>
+
       </div>
 
       <!-- Top 3 Podium -->
@@ -385,8 +374,6 @@
                 <th class="py-3.5 px-4">ผลงาน</th>
                 <th class="py-3.5 px-4">ผู้เข้าแข่งขัน</th>
                 <th class="py-3.5 px-4">หัวข้อ</th>
-                <th class="py-3.5 px-4 text-center">กรรมการตรวจ</th>
-                <th class="py-3.5 px-4 text-right">คะแนนเฉลี่ย</th>
               </tr>
             </thead>
             <tbody id="leaderboardTableBody" class="divide-y divide-slate-100 text-sm">
@@ -499,6 +486,6 @@
 <section class="rounded-xl border border-slate-200 p-4 space-y-3"><h3 class="font-bold text-purple-900">1. สถานะการแข่งขัน</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label for="adminPhase" class="block text-sm mb-1">สถานะ</label><select id="adminPhase" class="border p-2 rounded-lg w-full"><option value="submission">เปิดรับผลงาน</option><option value="closed">ปิดรับผลงาน</option><option value="judging">เปิดให้คะแนน</option><option value="published">ประกาศผล</option></select></div><div><label for="adminDeadline" class="block text-sm mb-1">เวลาปิดรับผลงาน (เวลาท้องถิ่น)</label><input id="adminDeadline" type="datetime-local" class="border rounded-lg p-2 w-full"></div></div><button onclick="adminRequest(true)" class="bg-purple-900 text-white font-semibold p-3 rounded-lg w-full">บันทึกสถานะการแข่งขัน</button></section>
 <section class="rounded-xl border border-slate-200 p-4 space-y-3"><div class="flex justify-between items-center gap-2"><h3 class="font-bold text-purple-900">2. AI Evaluation Center</h3><button onclick="aiStatus()" class="text-xs border rounded-lg px-3 py-2">โหลดสถานะ AI</button></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2"><div class="rounded-xl border border-slate-200 p-3"><p class="text-xs text-slate-600">ผลงานทั้งหมด</p><p id="aiMetricTotal" class="text-2xl font-bold text-slate-900">—</p></div><div class="rounded-xl border border-slate-200 p-3"><p class="text-xs text-slate-600">เสร็จ / รักษาคะแนน</p><p id="aiMetricDone" class="text-2xl font-bold text-green-700">—</p></div><div class="rounded-xl border border-slate-200 p-3"><p class="text-xs text-slate-600">รอประเมิน</p><p id="aiMetricPending" class="text-2xl font-bold text-slate-700">—</p></div><div class="rounded-xl border border-slate-200 p-3"><p class="text-xs text-slate-600">ผิดพลาด</p><p id="aiMetricFailed" class="text-2xl font-bold text-red-700">—</p></div></div><div class="flex justify-between text-sm"><span>ความคืบหน้า</span><span id="aiPercent">—</span></div><div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div id="aiBar" class="h-full bg-purple-700 transition-all" style="width:0%"></div></div><p id="aiProgress" role="status" aria-live="polite" class="text-sm text-slate-600 whitespace-pre-wrap">โหลดสถานะเพื่อเริ่มต้น</p><p class="text-xs text-slate-500">ปิดรับผลงานก่อนเริ่มประเมิน และเปิดหน้านี้ไว้ระหว่างทำงาน</p><button id="aiStartBtn" onclick="aiBatch()" class="bg-purple-700 text-white font-semibold p-3 rounded-lg w-full disabled:opacity-40">✦ เริ่มประเมินผลงานด้วย AI</button><button id="aiPauseBtn" onclick="aiStop=true;this.disabled=true;document.getElementById('aiProgress').textContent='จะพักหลังจบรายการปัจจุบัน'" disabled class="border p-2 rounded-lg w-full disabled:opacity-40">พักหลังจบรายการปัจจุบัน</button><details class="border rounded-lg p-3"><summary class="cursor-pointer text-sm font-semibold">ตั้งค่าการประเมินขั้นสูง</summary><label class="flex gap-2 items-start mt-3 text-sm"><input type="checkbox" id="aiForceAll">บังคับประเมินใหม่ทุกผลงานที่ยังไม่มีคะแนนกรรมการ</label><p class="text-xs text-slate-500 mt-2">ใช้ Token เพิ่มขึ้น · ไม่เขียนทับคะแนนกรรมการ</p></details><p class="text-xs text-slate-600">Token ที่รายงาน: <strong id="aiTokens">—</strong></p></section>
 <section class="rounded-xl border border-slate-200 p-4"><h3 class="font-bold text-purple-900">3. ความคืบหน้ากรรมการ</h3><p class="mt-2 text-sm">ผลงานที่กรรมการยืนยันครบ <strong id="aiConfirmed" class="text-xl text-purple-900">—</strong> ผลงาน</p></section>
-</div></div></div><script src="app.js?v=4.6"></script>
+<section class="rounded-xl border border-slate-200 p-4 space-y-3"><h3 class="font-bold text-purple-900">4. อันดับและคะแนน (เฉพาะ Admin)</h3><button onclick="loadPrivateRanking47()" class="bg-purple-900 text-white rounded-lg p-3 w-full">โหลดอันดับและคะแนน</button><div id="privateRanking" class="overflow-x-auto"></div></section></div></div></div><script src="app.js?v=4.7"></script>
 </body>
 </html>
