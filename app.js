@@ -115,7 +115,7 @@ function showToast(message, type = 'success') {
 
 function closeModal(modalId) {
   const el = document.getElementById(modalId);
-  if (modalId === 'adminModal') { document.getElementById('privateRanking').replaceChildren(); }
+  if (modalId === 'adminModal') { document.getElementById('privateRanking').replaceChildren(); document.getElementById('grandOutput48').replaceChildren(); }
   if (el) {
     el.classList.add('hidden');
     el.classList.remove('flex');
@@ -711,7 +711,7 @@ function renderAIStatus(r){
 }
 async function aiStatus(){try{renderAIStatus(await aiCall('aiStatus'));}catch(e){showToast(e.message,'error');}}
 async function aiBatch(){
- if(aiRunning)return;
+ if(aiRunning||grandBusy48)return;
  const force=document.getElementById('aiForceAll').checked;
  if(force&&!confirm('ประเมินใหม่ทุกผลงานที่ยังไม่มีคะแนนกรรมการ? จะใช้ Token เพิ่มขึ้น'))return;
  aiRunning=true;aiStop=false;setAIBusy(true);let errors=[];
@@ -720,7 +720,7 @@ async function aiBatch(){
  if(!Array.isArray(ids))throw Error('กรุณา Deploy Code.gs V4.5 ก่อน');
  for(const id of ids){if(aiStop)break;document.getElementById('aiProgress').textContent='กำลังประเมิน '+id;
  try{const r=await aiCall('aiEvaluate',{submission_id:id,smart:true,retry:true,force});renderAIStatus(r);if(r.failedIds.includes(id))errors.push(id);}catch(e){errors.push(id+': '+e.message);}
- await new Promise(r=>setTimeout(r,1200));}
+ await new Promise(r=>setTimeout(r,6000));}
  renderAIStatus(await aiCall('aiStatus'));
  document.getElementById('aiProgress').textContent+=(aiStop?' · พักแล้ว':ids.length?' · จบรอบการประเมิน':' · ไม่มีรายการที่ต้องประเมิน')+(errors.length?' · ผิดพลาด '+errors.length+' รายการ: '+errors.join(', '):'');
  }catch(e){showToast(e.message,'error');document.getElementById('aiProgress').textContent=e.message;}finally{aiRunning=false;setAIBusy(false);}
@@ -738,3 +738,6 @@ async function loadPrivateRanking47(){
  box.innerHTML=r.ranking.length?'<table class="w-full text-sm text-left"><thead><tr><th>อันดับ</th><th>ผลงาน / ชื่อ</th><th>กรรมการ</th><th>คะแนน</th></tr></thead><tbody>'+r.ranking.map(x=>`<tr class="border-t"><td class="p-2">${escapeHtml(x.rank)}</td><td>${escapeHtml(x.submission_id)} · ${escapeHtml(x.full_name)}</td><td>${escapeHtml(x.judges_count)}</td><td class="font-bold">${Number(x.average_score).toFixed(2)}</td></tr>`).join('')+'</tbody></table>':'ยังไม่มีผลงานที่กรรมการยืนยันครบ';
  }catch(e){box.textContent=e.message;}
 }
+
+let grandBusy48=false;
+async function grandRun48(){if(grandBusy48||aiRunning)return;grandBusy48=true;const btn=document.getElementById('grandBtn48'),out=document.getElementById('grandOutput48');btn.disabled=true;out.replaceChildren();try{for(const stage of [1,2]){const status=document.createElement('p');status.textContent=stage===1?'กำลังเปรียบเทียบผู้เข้ารอบจากคะแนนทั้งหมด…':'กำลังเปรียบเทียบ TOP 5…';out.append(status);const r=await aiCall('grandJury48',{stage});if(document.getElementById('adminModal').classList.contains('hidden'))return;status.textContent=`รอบ ${stage} · ผลงานทั้งหมด ${r.total} · เข้ารอบ ${r.shortlist} · Token ${r.tokens}`;r.ranking.forEach((z,i)=>{const line=document.createElement('p');line.className='p-2 border-b text-sm';line.textContent=`#${i+1} ${z.id} · คะแนนเดิม ${z.score}/100 — ${z.reason}`;out.append(line);});if(stage===1)await new Promise(r=>setTimeout(r,6000));}}catch(e){const line=document.createElement('p');line.textContent=e.message;out.append(line);showToast(e.message,'error');}finally{grandBusy48=false;btn.disabled=false;}}
