@@ -115,7 +115,7 @@ function showToast(message, type = 'success') {
 
 function closeModal(modalId) {
   const el = document.getElementById(modalId);
-  if (modalId === 'adminModal') { document.getElementById('privateRanking').replaceChildren(); document.getElementById('grandOutput48').replaceChildren(); }
+  if (modalId === 'adminModal') { aiStop=true; document.getElementById('privateRanking').replaceChildren(); document.getElementById('grandOutput48').replaceChildren(); }
   if (el) {
     el.classList.add('hidden');
     el.classList.remove('flex');
@@ -710,22 +710,61 @@ function renderAIStatus(r){
  set('aiProgress',`ประเมินแล้วหรือรักษาคะแนนกรรมการ ${r.done}/${r.total} ผลงาน · คะแนน AI ล่าสุด ${r.total-(r.grandMissingIds||[]).length}/${r.total}`);
 }
 async function aiStatus(){try{renderAIStatus(await aiCall('aiStatus'));}catch(e){showToast(e.message,'error');}}
+// V4.9: persisted successful rows are skipped when resuming after pause/reload.
+const sleep49=ms=>new Promise(r=>setTimeout(r,ms));
+function adminVisible49(){return !document.getElementById('adminModal').classList.contains('hidden');}
+async function wait49(ms,report){
+ const end=Date.now()+ms;
+ while(Date.now()<end&&!aiStop&&adminVisible49()){
+  report('รอคิว Gemini · '+Math.ceil((end-Date.now())/1000)+' วินาที (พักได้)');
+  await sleep49(Math.min(1000,Math.max(0,end-Date.now())));
+ }
+}
+async function queue49(ids,action,extra,report){
+ const queue=[...new Set(ids)],attempts=new Map(),errors=[],total=queue.length;let done=0;
+ while(queue.length&&!aiStop&&adminVisible49()){
+  const batch=queue.slice(0,3);report('กำลังประเมิน '+batch.join(', ')+' · '+done+'/'+total);
+  let r;
+  try{r=await aiCall(action,{...extra,ids:batch});}
+  catch(e){
+   // API validation/authorization errors are not retried blindly; a lost network response is safe to resume.
+   if(!(e instanceof TypeError)&&!(e instanceof SyntaxError))throw e;
+   r={results:batch.map(id=>({id,state:'retry',error:'การเชื่อมต่อขัดข้อง'})),waitMs:5000};
+  }
+  if(!Array.isArray(r.results))throw Error('กรุณา Deploy Code.gs V4.9 ก่อน');
+  for(const z of r.results){
+   if(!batch.includes(z.id))continue;
+   if(z.state==='retry'){
+    const n=(attempts.get(z.id)||0)+1;attempts.set(z.id,n);
+    if(n<3)continue;
+   }
+   const i=queue.indexOf(z.id);if(i<0)continue;queue.splice(i,1);done++;
+   if(!['success','skipped'].includes(z.state))errors.push(z.id+' '+(z.error||'ประเมินไม่สำเร็จ'));
+  }
+  if(aiStop||!adminVisible49())break;
+  if(r.waitMs&&queue.length)await wait49(Math.min(Number(r.waitMs),300000),report);
+  else if(!r.results.length)throw Error('ระบบไม่ส่งผลการประเมินกลับมา');
+  else if(r.results.some(z=>z.state==='retry')&&queue.length)await wait49(3000,report);
+ }
+ return {errors,remaining:queue.length,done,total};
+}
 async function aiBatch(){
  if(aiRunning||grandBusy48)return;
  const force=document.getElementById('aiForceAll').checked;
- if(force&&!confirm('ประเมินใหม่ทุกผลงานที่ยังไม่มีคะแนนกรรมการ? จะใช้ Token เพิ่มขึ้น'))return;
- aiRunning=true;aiStop=false;setAIBusy(true);let errors=[];
+ if(force&&!confirm('ประเมินใหม่ทุกผลงานที่ยังไม่มีคะแนนกรรมการ? คะแนนเดิมจะถูกเก็บในประวัติและใช้ Token เพิ่มขึ้น'))return;
+ aiRunning=true;aiStop=false;setAIBusy(true);
+ const report=t=>document.getElementById('aiProgress').textContent=t;
  try{
- const list=await aiCall('aiStatus');const ids=force?list.recheckIds:list.smartIds;
- if(!Array.isArray(ids))throw Error('กรุณา Deploy Code.gs V4.5 ก่อน');
- for(const id of ids){if(aiStop)break;document.getElementById('aiProgress').textContent='กำลังประเมิน '+id;
- try{const r=await aiCall('aiEvaluate',{submission_id:id,smart:true,retry:true,force});renderAIStatus(r);if(r.failedIds.includes(id))errors.push(id);}catch(e){errors.push(id+': '+e.message);}
- await new Promise(r=>setTimeout(r,6000));}
+ const list=await aiCall('aiStatus');if(list.engine!=='4.9')throw Error('กรุณา Deploy Code.gs V4.9 ก่อน');
+ const ids=force?list.recheckIds:list.smartIds;
+ const result=await queue49(ids,'aiBatch49',{force},report);
+ if(!adminVisible49())return;
  renderAIStatus(await aiCall('aiStatus'));
- document.getElementById('aiProgress').textContent+=(aiStop?' · พักแล้ว':ids.length?' · จบรอบการประเมิน':' · ไม่มีรายการที่ต้องประเมิน')+(errors.length?' · ผิดพลาด '+errors.length+' รายการ: '+errors.join(', '):'');
- }catch(e){showToast(e.message,'error');document.getElementById('aiProgress').textContent=e.message;}finally{aiRunning=false;setAIBusy(false);}
+ document.getElementById('aiProgress').textContent+=(result.remaining?' · พักแล้ว กดเริ่มเพื่อทำต่อเฉพาะงานค้าง': ' · จบรอบ')+(result.errors.length?' · ผิดพลาด '+result.errors.length+' รายการ: '+result.errors.join(', '):'');
+ }catch(e){if(adminVisible49()){showToast(e.message,'error');report(e.message);}}
+ finally{aiRunning=false;document.getElementById('aiForceAll').checked=false;setAIBusy(false);}
 }
-function setAIBusy(b){document.getElementById('aiStartBtn').disabled=b;document.getElementById('aiForceAll').disabled=b;document.getElementById('aiPauseBtn').disabled=!b;}
+function setAIBusy(b){document.getElementById('aiStartBtn').disabled=b;document.getElementById('aiForceAll').disabled=b;document.getElementById('aiPauseBtn').disabled=!b;document.querySelectorAll('[data-rank49]').forEach(el=>el.disabled=b);}
 
 function syncAITools46(){const choices=[...document.querySelectorAll('[name="aiToolChoice"]:checked')].map(x=>x.value);const other=document.getElementById('aiToolOther');const active=choices.includes('อื่นๆ');other.disabled=!active;other.classList.toggle('hidden',!active);const value=choices.filter(x=>x!=='อื่นๆ');if(active&&other.value.trim())value.push(other.value.trim());document.getElementById('inputAITool').value=value.join(', ');return value.length>0&&(!active||!!other.value.trim());}
 function restoreAITools46(value){const parts=String(value||'').split(',').map(x=>x.trim()).filter(Boolean);const boxes=[...document.querySelectorAll('[name="aiToolChoice"]')];const known=boxes.filter(x=>x.value!=='อื่นๆ');known.forEach(x=>x.checked=parts.some(p=>p.toLowerCase()===x.value.toLowerCase()));const extra=parts.filter(p=>!known.some(x=>x.value.toLowerCase()===p.toLowerCase()));boxes.find(x=>x.value==='อื่นๆ').checked=extra.length>0;document.getElementById('aiToolOther').value=extra.join(', ');syncAITools46();}
@@ -740,4 +779,56 @@ async function loadPrivateRanking47(){
 }
 
 let grandBusy48=false;
-async function grandRun48(){if(grandBusy48||aiRunning)return;grandBusy48=true;const btn=document.getElementById('grandBtn48'),out=document.getElementById('grandOutput48');btn.disabled=true;out.replaceChildren();try{const initial=await aiCall('aiStatus');if(!Array.isArray(initial.grandMissingIds))throw Error('กรุณา Deploy Code.gs V4.8.1 ก่อน');const missing=initial.grandMissingIds;if(missing.length){const prep=document.createElement('p');out.append(prep);for(const id of missing){prep.textContent='กำลังเติมคะแนน AI ล่าสุด '+id+' (ไม่แก้คะแนนกรรมการ)';const r=await aiCall('aiEvaluate',{submission_id:id,grandPrep:true,smart:true,retry:true});renderAIStatus(r);if(r.grandMissingIds.includes(id))throw Error('เติมคะแนน AI ไม่สำเร็จ: '+id);await new Promise(r=>setTimeout(r,6000));}prep.textContent='เติมคะแนน AI ครบ '+missing.length+' ผลงาน';}for(const stage of [1,2]){const status=document.createElement('p');status.textContent=stage===1?'กำลังเปรียบเทียบผู้เข้ารอบจากคะแนนทั้งหมด…':'กำลังเปรียบเทียบ TOP 5…';out.append(status);const r=await aiCall('grandJury48',{stage});if(document.getElementById('adminModal').classList.contains('hidden'))return;status.textContent=`รอบ ${stage} · ผลงานทั้งหมด ${r.total} · เข้ารอบ ${r.shortlist} · Token ${r.tokens}`;r.ranking.forEach((z,i)=>{const line=document.createElement('p');line.className='p-2 border-b text-sm';line.textContent=`#${i+1} ${z.id} · คะแนนเดิม ${z.score}/100 — ${z.reason}`;out.append(line);});if(stage===1)await new Promise(r=>setTimeout(r,6000));}}catch(e){const line=document.createElement('p');line.textContent=e.message;out.append(line);showToast(e.message,'error');}finally{grandBusy48=false;btn.disabled=false;}}
+function showRanking49(result,out){
+ out.replaceChildren();
+ const head=document.createElement('p');head.className='text-sm font-semibold text-purple-900';
+ head.textContent=(result.mode==='jury'?'Grand Jury · คะแนนใหม่เฉพาะผู้เข้ารอบ':result.mode==='tie'?'AI Tie-Breaker · คงคะแนนเดิม':'Score Ranking · คะแนนเดิม')+' · '+result.shortlist+'/'+result.total+' ผลงาน';out.append(head);
+ const hint=document.createElement('p');hint.className='text-xs text-slate-600';hint.textContent='ผลเสนอแนะสำหรับ Admin เท่านั้น ไม่เปลี่ยนคะแนนกรรมการหรือผลประกาศจริง'+(result.mode==='jury'?' · อันดับเฉพาะกลุ่มผู้เข้ารอบ ไม่เทียบคะแนนใหม่กับผู้ที่ไม่ได้ประเมินรอบสอง':'');out.append(hint);
+ const wrap=document.createElement('div');wrap.className='overflow-x-auto';out.append(wrap);
+ const table=document.createElement('table');table.className='w-full text-sm text-left';wrap.append(table);
+ const tr=table.createTHead().insertRow();for(const label of ['อันดับ','ผลงาน','คะแนนเดิม',...(result.mode==='jury'?['คะแนนใหม่']:[]),'เหตุผล']){const th=document.createElement('th');th.className='p-2 bg-purple-50 text-purple-950';th.textContent=label;tr.append(th);}
+ const tb=table.createTBody();
+ for(const r of result.ranking){const row=tb.insertRow();row.className=r.rank<=3?'bg-yellow-50 border-t':'border-t';
+  for(const [i,v] of [r.rank,r.id,r.original,...(result.mode==='jury'?[r.score]:[]),r.reason||'—'].entries()){const td=row.insertCell();td.className='p-2 '+(i===0?'font-bold text-purple-900':'text-slate-800');td.textContent=v;}
+ }
+ const token=document.createElement('p');token.className='text-xs text-slate-500';token.textContent='Token รอบนี้ที่ระบบรายงาน: '+Number(result.tokens||0).toLocaleString();out.append(token);
+}
+async function rankRequest49(mode,report){
+ for(let n=0;n<12&&!aiStop&&adminVisible49();n++){
+  const r=await aiCall('ranking49',{mode});
+  if(!r.waitMs)return r;
+  await wait49(Math.min(r.waitMs,300000),report);
+ }
+ if(!aiStop)throw Error('Gemini ยังไม่พร้อม กรุณาลองใหม่ภายหลัง');
+ return null;
+}
+async function grandRun48(mode){
+ if(grandBusy48||aiRunning)return;
+ grandBusy48=true;aiStop=false;setAIBusy(true);
+ const out=document.getElementById('grandOutput48');out.replaceChildren();
+ const status=document.createElement('p');status.className='text-sm text-purple-900';out.append(status);
+ const report=t=>{status.textContent=t;document.getElementById('aiProgress').textContent=t;};
+ try{
+  const initial=await aiCall('aiStatus');if(initial.engine!=='4.9')throw Error('กรุณา Deploy Code.gs V4.9 ก่อน');
+  if(initial.grandMissingIds.length){
+   if(mode==='score')throw Error('ยังขาดคะแนน AI '+initial.grandMissingIds.length+' ผลงาน กรุณาประเมินให้ครบก่อน (โหมดนี้ไม่เรียก Gemini)');
+   if(!confirm('ยังขาดคะแนน AI '+initial.grandMissingIds.length+' ผลงาน ต้องเติมคะแนนก่อนจัดอันดับ โดยไม่แก้คะแนนกรรมการ ดำเนินการหรือไม่?'))return;
+   const prep=await queue49(initial.grandMissingIds,'aiBatch49',{grandPrep:true},report);
+   if(aiStop||!adminVisible49())return;
+   if(prep.errors.length||prep.remaining)throw Error('ยังเติมคะแนนไม่ครบ: '+prep.errors.join(', '));
+   renderAIStatus(await aiCall('aiStatus'));
+  }
+  report('กำลังจัดอันดับ…');let result=await rankRequest49(mode,report);if(!result||aiStop||!adminVisible49())return;
+  if(mode==='jury'&&result.missingIds.length){
+   if(!confirm('Grand Jury ประเมินภาพรอบสอง '+result.missingIds.length+' จาก '+result.shortlist+' ผลงานผู้เข้ารอบ โดยเก็บคะแนนเดิมทุกชิ้น ดำเนินการหรือไม่?'))return;
+   const prep=await queue49(result.missingIds,'juryBatch49',{snapshot:result.snapshot},report);
+   if(aiStop||!adminVisible49())return;
+   if(prep.errors.length||prep.remaining)throw Error('รอบสองยังไม่ครบ: '+prep.errors.join(', '));
+   result=await rankRequest49(mode,report);
+  }
+  if(!result||aiStop||!adminVisible49())return;
+  if(result.missingIds.length)throw Error('ยังประเมินรอบสองไม่ครบ กรุณากดทำต่อ');
+  showRanking49(result,out);renderAIStatus(await aiCall('aiStatus'));
+ }catch(e){if(adminVisible49()){status.textContent=e.message;if(!out.contains(status))out.prepend(status);showToast(e.message,'error');}}
+ finally{grandBusy48=false;setAIBusy(false);if(aiStop&&adminVisible49())status.textContent='พักแล้ว · คะแนนที่บันทึกไว้จะถูกนำมาใช้ต่อ';}
+}
